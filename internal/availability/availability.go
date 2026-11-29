@@ -97,6 +97,15 @@ func accountIsDisabled(a quotamonitor.AccountQuota) bool {
 	return op != nil && ((op.Disabled != nil && *op.Disabled) || strings.EqualFold(strings.TrimSpace(op.Status), "disabled"))
 }
 
+func hasExhaustedWindow(windows []quotamonitor.QuotaWindow) bool {
+	for _, w := range windows {
+		if remaining, known := windowRemaining(w); known && remaining == 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // accountCountsTowardAvailability keeps exhausted-but-unavailable accounts in the
 // denominator as 0% instead of silently dropping them; disabled accounts never count.
 func accountCountsTowardAvailability(a quotamonitor.AccountQuota, windows []quotamonitor.QuotaWindow) bool {
@@ -105,12 +114,40 @@ func accountCountsTowardAvailability(a quotamonitor.AccountQuota, windows []quot
 	}
 	op := a.Operational
 	if (op != nil && op.Unavailable != nil && *op.Unavailable) || a.Status == quotamonitor.StatusError {
-		for _, w := range windows {
-			if remaining, known := windowRemaining(w); known && remaining == 0 {
-				return true
-			}
+		return hasExhaustedWindow(windows)
+	}
+	return true
+}
+
+func antigravityFamilyWindows(a quotamonitor.AccountQuota) []quotamonitor.QuotaWindow {
+	var out []quotamonitor.QuotaWindow
+	for _, w := range a.Windows {
+		if !antigravityGeminiPattern.MatchString(w.Name) && !antigravityClaudePattern.MatchString(w.Name) {
+			continue
 		}
+		if kind := antigravityWindowKind(w); kind != windowFiveHourMinutes && kind != windowWeeklyMinutes {
+			continue
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
+// antigravityAccountCountsTowardAvailability accounts for CLIProxyAPI's single
+// account-level operational.unavailable flag across Antigravity's two
+// independent quota families (Gemini and Claude/GPT). When a non-error,
+// non-auth-failed account is marked unavailable because one family hit 0%,
+// the healthy sibling family still has live quota and stays in its fleet
+// instead of being silently dropped as an error account.
+func antigravityAccountCountsTowardAvailability(a quotamonitor.AccountQuota, familyWindows []quotamonitor.QuotaWindow) bool {
+	if accountIsDisabled(a) {
 		return false
+	}
+	if a.Status == quotamonitor.StatusError || strings.EqualFold(strings.TrimSpace(a.ErrorKind), "auth") {
+		return hasExhaustedWindow(familyWindows)
+	}
+	if a.Operational != nil && a.Operational.Unavailable != nil && *a.Operational.Unavailable {
+		return hasExhaustedWindow(familyWindows) || hasExhaustedWindow(antigravityFamilyWindows(a))
 	}
 	return true
 }
@@ -187,6 +224,10 @@ func primarySecondaryAvailability(a quotamonitor.AccountQuota, primary, secondar
 	if !accountCountsTowardAvailability(a, considered) {
 		return availabilitySample{}, false
 	}
+	return primarySecondarySample(primary, secondary)
+}
+
+func primarySecondarySample(primary, secondary *quotamonitor.QuotaWindow) (availabilitySample, bool) {
 	var shortVal, weeklyVal float64
 	var shortKnown, weeklyKnown bool
 	if primary != nil {
@@ -262,7 +303,16 @@ func antigravityAvailability(a quotamonitor.AccountQuota, family *regexp.Regexp)
 			}
 		}
 	}
-	return primarySecondaryAvailability(a, short, weekly)
+	var considered []quotamonitor.QuotaWindow
+	for _, w := range []*quotamonitor.QuotaWindow{short, weekly} {
+		if w != nil {
+			considered = append(considered, *w)
+		}
+	}
+	if !antigravityAccountCountsTowardAvailability(a, considered) {
+		return availabilitySample{}, false
+	}
+	return primarySecondarySample(short, weekly)
 }
 
 func roundTenth(v float64) float64 { return math.Round(v*10) / 10 }
@@ -710,7 +760,9 @@ func Compute(accounts []quotamonitor.AccountQuota) []Entry {
 	appendSingleFamilyPools("codex", "codex", "GPT", "GPT", codexAvailability)
 
 	agPools, agSplit := partitionProviderPools(accounts, "antigravity", func(a quotamonitor.AccountQuota) bool {
-		return accountCountsTowardAvailability(a, a.Windows)
+		_, okG := antigravityAvailability(a, antigravityGeminiPattern)
+		_, okC := antigravityAvailability(a, antigravityClaudePattern)
+		return okG || okC
 	})
 	if len(agPools) > 0 {
 		if !agSplit {
