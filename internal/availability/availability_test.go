@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	quotamonitor "quota-monitor/internal/quota"
 )
@@ -736,6 +737,216 @@ func TestComputeAntigravitySiblingExhaustionKeepsHealthyFamily(t *testing.T) {
 		}}
 		if got := Compute(accounts); len(got) != 0 {
 			t.Fatalf("disabled account should be excluded: %+v", got)
+		}
+	})
+}
+
+func availWinAt(name string, minutes int, remaining float64, resetAt time.Time) quotamonitor.QuotaWindow {
+	w := availWin(name, minutes, remaining)
+	w.ResetAt = &resetAt
+	return w
+}
+
+func TestComputeAntigravityOperationalQuotaExhaustionWithSubPercentResidual(t *testing.T) {
+	yes := true
+	gemReset1 := time.Date(2026, 12, 3, 7, 5, 43, 0, time.UTC)
+	gemReset2 := time.Date(2026, 12, 3, 7, 4, 47, 0, time.UTC)
+	gemReset3 := time.Date(2026, 12, 3, 7, 3, 10, 0, time.UTC)
+	shortReset := time.Date(2026, 11, 30, 7, 0, 28, 0, time.UTC)
+	claudeReset := time.Date(2026, 12, 7, 3, 35, 24, 0, time.UTC)
+
+	make429 := func(model string, reset time.Time) string {
+		return `{"error":{"code":429,"message":"Individual quota reached.","status":"RESOURCE_EXHAUSTED","details":[{"reason":"QUOTA_EXHAUSTED","metadata":{"model":"` + model + `","quotaResetTimeStamp":"` + reset.Format(time.RFC3339) + `"}}]}}`
+	}
+
+	t.Run("three AI Pro Trial accounts with sub-percent residual all count and clamp exhausted weekly", func(t *testing.T) {
+		accounts := []quotamonitor.AccountQuota{
+			{
+				Provider: "antigravity", PlanType: "ultra", ModelTier: "full", Status: quotamonitor.StatusKnown,
+				Windows: []quotamonitor.QuotaWindow{
+					availWinAt("Gemini Models / Five Hour Limit Remaining", 300, 96.1, shortReset),
+					availWinAt("Gemini Models / Weekly Limit Remaining", 10080, 66.7, gemReset1),
+					availWinAt("Claude and GPT models / Five Hour Limit Remaining", 300, 100, shortReset),
+					availWinAt("Claude and GPT models / Weekly Limit Remaining", 10080, 100, claudeReset),
+				},
+			},
+			{
+				Provider: "antigravity", PlanType: "pro", ModelTier: "lite", Status: quotamonitor.StatusKnown,
+				Operational: &quotamonitor.OperationalStatus{
+					Unavailable:    &yes,
+					Status:         "error",
+					StatusMessage:  make429("gemini-4-hydrogen-xhigh", gemReset1),
+					NextRetryAfter: &gemReset1,
+				},
+				Windows: []quotamonitor.QuotaWindow{
+					availWinAt("Gemini Models / Five Hour Limit Remaining", 300, 96.5, shortReset),
+					availWinAt("Gemini Models / Weekly Limit Remaining", 10080, 0.656, gemReset1),
+					availWinAt("Claude and GPT models / Five Hour Limit Remaining", 300, 100, shortReset),
+					availWinAt("Claude and GPT models / Weekly Limit Remaining", 10080, 100, claudeReset),
+				},
+			},
+			{
+				Provider: "antigravity", PlanType: "pro", ModelTier: "lite", Status: quotamonitor.StatusKnown,
+				Operational: &quotamonitor.OperationalStatus{
+					Unavailable:    &yes,
+					Status:         "error",
+					StatusMessage:  make429("gemini-4-hydrogen-xhigh", gemReset2),
+					NextRetryAfter: &gemReset2,
+				},
+				Windows: []quotamonitor.QuotaWindow{
+					availWinAt("Gemini Models / Five Hour Limit Remaining", 300, 97.8, shortReset),
+					availWinAt("Gemini Models / Weekly Limit Remaining", 10080, 0.538, gemReset2),
+					availWinAt("Claude and GPT models / Five Hour Limit Remaining", 300, 100, shortReset),
+					availWinAt("Claude and GPT models / Weekly Limit Remaining", 10080, 100, claudeReset),
+				},
+			},
+			{
+				Provider: "antigravity", PlanType: "pro", ModelTier: "lite", Status: quotamonitor.StatusKnown,
+				Operational: &quotamonitor.OperationalStatus{
+					Unavailable:    &yes,
+					Status:         "error",
+					StatusMessage:  make429("gemini-4-hydrogen-xhigh", gemReset3),
+					NextRetryAfter: &gemReset3,
+				},
+				Windows: []quotamonitor.QuotaWindow{
+					availWinAt("Gemini Models / Five Hour Limit Remaining", 300, 99.4, shortReset),
+					availWinAt("Gemini Models / Weekly Limit Remaining", 10080, 0, gemReset3),
+					availWinAt("Claude and GPT models / Five Hour Limit Remaining", 300, 100, shortReset),
+					availWinAt("Claude and GPT models / Weekly Limit Remaining", 10080, 100, claudeReset),
+				},
+			},
+		}
+
+		entries := Compute(accounts)
+		lg := availEntry(t, entries, "antigravity_lite_gemini")
+		if lg.Accounts != 3 || lg.RemainingPercent != 0 {
+			t.Fatalf("antigravity_lite_gemini = %+v, want 3 accounts and 0%%", lg)
+		}
+		assertOptFloat(t, "lite_gemini.short", lg.ShortRemainingPercent, fptr(0))
+		assertOptFloat(t, "lite_gemini.weekly", lg.WeeklyRemainingPercent, fptr(0))
+
+		lc := availEntry(t, entries, "antigravity_lite_claude")
+		if lc.Accounts != 3 || lc.RemainingPercent != 100 {
+			t.Fatalf("antigravity_lite_claude = %+v, want 3 accounts and 100%%", lc)
+		}
+		assertOptFloat(t, "lite_claude.short", lc.ShortRemainingPercent, fptr(100))
+		assertOptFloat(t, "lite_claude.weekly", lc.WeeklyRemainingPercent, fptr(100))
+
+		// Compute must not mutate caller windows.
+		if accounts[1].Windows[1].LimitReached != nil {
+			t.Fatalf("Compute mutated input window LimitReached: %+v", accounts[1].Windows[1])
+		}
+	})
+
+	t.Run("short-window 429 clamps only 5h and preserves weekly", func(t *testing.T) {
+		accounts := []quotamonitor.AccountQuota{{
+			Provider: "antigravity", Status: quotamonitor.StatusKnown,
+			Operational: &quotamonitor.OperationalStatus{
+				Unavailable:   &yes,
+				Status:        "error",
+				StatusMessage: make429("gemini-4-hydrogen-xhigh", shortReset),
+			},
+			Windows: []quotamonitor.QuotaWindow{
+				availWinAt("Gemini Models / Five Hour Limit Remaining", 300, 0.4, shortReset),
+				availWinAt("Gemini Models / Weekly Limit Remaining", 10080, 40, gemReset1),
+				availWinAt("Claude and GPT models / Weekly Limit Remaining", 10080, 100, claudeReset),
+			},
+		}}
+		entries := Compute(accounts)
+		g := availEntry(t, entries, "antigravity_gemini")
+		if g.Accounts != 1 || g.RemainingPercent != 0 {
+			t.Fatalf("antigravity_gemini = %+v, want 1 account and 0%% effective", g)
+		}
+		assertOptFloat(t, "gemini.short", g.ShortRemainingPercent, fptr(0))
+		assertOptFloat(t, "gemini.weekly", g.WeeklyRemainingPercent, fptr(40))
+	})
+
+	t.Run("gemini-claude 429 clamps claude family without affecting gemini", func(t *testing.T) {
+		accounts := []quotamonitor.AccountQuota{{
+			Provider: "antigravity", Status: quotamonitor.StatusKnown,
+			Operational: &quotamonitor.OperationalStatus{
+				Unavailable:   &yes,
+				Status:        "error",
+				StatusMessage: make429("gemini-claude-opus-4.6", claudeReset),
+			},
+			Windows: []quotamonitor.QuotaWindow{
+				availWinAt("Gemini Models / Five Hour Limit Remaining", 300, 90, shortReset),
+				availWinAt("Gemini Models / Weekly Limit Remaining", 10080, 80, gemReset1),
+				availWinAt("Claude and GPT models / Five Hour Limit Remaining", 300, 95, shortReset),
+				availWinAt("Claude and GPT models / Weekly Limit Remaining", 10080, 0.5, claudeReset),
+			},
+		}}
+		entries := Compute(accounts)
+		g := availEntry(t, entries, "antigravity_gemini")
+		if g.Accounts != 1 || g.RemainingPercent != 80 {
+			t.Fatalf("antigravity_gemini = %+v, want 1 account and 80%%", g)
+		}
+		c := availEntry(t, entries, "antigravity_claude")
+		if c.Accounts != 1 || c.RemainingPercent != 0 {
+			t.Fatalf("antigravity_claude = %+v, want 1 account and 0%%", c)
+		}
+		assertOptFloat(t, "claude.short", c.ShortRemainingPercent, fptr(0))
+		assertOptFloat(t, "claude.weekly", c.WeeklyRemainingPercent, fptr(0))
+	})
+
+	t.Run("transient 429 with healthy windows keeps account without clamping", func(t *testing.T) {
+		accounts := []quotamonitor.AccountQuota{{
+			Provider: "antigravity", Status: quotamonitor.StatusKnown,
+			Operational: &quotamonitor.OperationalStatus{
+				Unavailable:   &yes,
+				Status:        "error",
+				StatusMessage: make429("gemini-4-hydrogen-xhigh", gemReset1),
+			},
+			Windows: []quotamonitor.QuotaWindow{
+				availWinAt("Gemini Models / Five Hour Limit Remaining", 300, 80, shortReset),
+				availWinAt("Gemini Models / Weekly Limit Remaining", 10080, 60, gemReset1),
+				availWinAt("Claude and GPT models / Weekly Limit Remaining", 10080, 100, claudeReset),
+			},
+		}}
+		entries := Compute(accounts)
+		g := availEntry(t, entries, "antigravity_gemini")
+		if g.Accounts != 1 || g.RemainingPercent != 60 {
+			t.Fatalf("healthy windows must not be clamped on transient 429: %+v", g)
+		}
+	})
+
+	t.Run("auth failure unavailable without exhausted window is still dropped", func(t *testing.T) {
+		accounts := []quotamonitor.AccountQuota{{
+			Provider: "antigravity", Status: quotamonitor.StatusKnown,
+			Operational: &quotamonitor.OperationalStatus{
+				Unavailable:   &yes,
+				Status:        "error",
+				StatusMessage: `{"error":{"code":401,"status":"UNAUTHENTICATED","message":"invalid credentials"}}`,
+			},
+			Windows: []quotamonitor.QuotaWindow{
+				availWinAt("Gemini Models / Weekly Limit Remaining", 10080, 0.5, gemReset1),
+				availWinAt("Claude and GPT models / Weekly Limit Remaining", 10080, 100, claudeReset),
+			},
+		}}
+		if got := Compute(accounts); len(got) != 0 {
+			t.Fatalf("401 unavailable account without 0%% window must be excluded: %+v", got)
+		}
+	})
+
+	t.Run("claude single-family operational 429 with dust remaining counts at zero", func(t *testing.T) {
+		accounts := []quotamonitor.AccountQuota{
+			{
+				Provider: "claude", Status: quotamonitor.StatusKnown,
+				Windows: []quotamonitor.QuotaWindow{availWin("five-hour", 300, 100)},
+			},
+			{
+				Provider: "claude", Status: quotamonitor.StatusKnown,
+				Operational: &quotamonitor.OperationalStatus{
+					Unavailable:   &yes,
+					Status:        "error",
+					StatusMessage: `{"error":{"type":"rate_limit_error","message":"Too many requests"}}`,
+				},
+				Windows: []quotamonitor.QuotaWindow{availWin("five-hour", 300, 0.4)},
+			},
+		}
+		got := availEntry(t, Compute(accounts), "claude")
+		if got.Accounts != 2 || got.RemainingPercent != 50 {
+			t.Fatalf("claude = %+v, want 2 accounts and 50%%", got)
 		}
 	})
 }

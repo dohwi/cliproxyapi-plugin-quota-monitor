@@ -108,13 +108,22 @@ func hasExhaustedWindow(windows []quotamonitor.QuotaWindow) bool {
 
 // accountCountsTowardAvailability keeps exhausted-but-unavailable accounts in the
 // denominator as 0% instead of silently dropping them; disabled accounts never count.
-func accountCountsTowardAvailability(a quotamonitor.AccountQuota, windows []quotamonitor.QuotaWindow) bool {
+// A non-error, non-auth-failed account marked unavailable due to an explicit
+// upstream quota/rate-limit error (e.g. HTTP 429 RESOURCE_EXHAUSTED) also stays
+// counted even when the quota summary still reports tiny sub-percent dust.
+func accountCountsTowardAvailability(a quotamonitor.AccountQuota, windows []quotamonitor.QuotaWindow, opExhaust quotamonitor.OperationalQuotaExhaustion) bool {
 	if accountIsDisabled(a) {
 		return false
 	}
-	op := a.Operational
-	if (op != nil && op.Unavailable != nil && *op.Unavailable) || a.Status == quotamonitor.StatusError {
+	if a.Status == quotamonitor.StatusError {
 		return hasExhaustedWindow(windows)
+	}
+	op := a.Operational
+	if op != nil && op.Unavailable != nil && *op.Unavailable {
+		if strings.EqualFold(strings.TrimSpace(a.ErrorKind), "auth") {
+			return hasExhaustedWindow(windows)
+		}
+		return hasExhaustedWindow(windows) || opExhaust.Exhausted
 	}
 	return true
 }
@@ -136,10 +145,11 @@ func antigravityFamilyWindows(a quotamonitor.AccountQuota) []quotamonitor.QuotaW
 // antigravityAccountCountsTowardAvailability accounts for CLIProxyAPI's single
 // account-level operational.unavailable flag across Antigravity's two
 // independent quota families (Gemini and Claude/GPT). When a non-error,
-// non-auth-failed account is marked unavailable because one family hit 0%,
-// the healthy sibling family still has live quota and stays in its fleet
-// instead of being silently dropped as an error account.
-func antigravityAccountCountsTowardAvailability(a quotamonitor.AccountQuota, familyWindows []quotamonitor.QuotaWindow) bool {
+// non-auth-failed account is marked unavailable because one family hit 0% or
+// received an upstream 429 QUOTA_EXHAUSTED (even with sub-percent residual
+// remaining in retrieveUserQuotaSummary), both the exhausted family and the
+// healthy sibling family stay counted instead of silently dropping the account.
+func antigravityAccountCountsTowardAvailability(a quotamonitor.AccountQuota, familyWindows []quotamonitor.QuotaWindow, opExhaust quotamonitor.OperationalQuotaExhaustion) bool {
 	if accountIsDisabled(a) {
 		return false
 	}
@@ -147,9 +157,31 @@ func antigravityAccountCountsTowardAvailability(a quotamonitor.AccountQuota, fam
 		return hasExhaustedWindow(familyWindows)
 	}
 	if a.Operational != nil && a.Operational.Unavailable != nil && *a.Operational.Unavailable {
-		return hasExhaustedWindow(familyWindows) || hasExhaustedWindow(antigravityFamilyWindows(a))
+		return hasExhaustedWindow(familyWindows) ||
+			hasExhaustedWindow(antigravityFamilyWindows(a)) ||
+			opExhaust.Exhausted
 	}
 	return true
+}
+
+func clampOperationallyExhaustedWindow(w *quotamonitor.QuotaWindow, op *quotamonitor.OperationalStatus, info quotamonitor.OperationalQuotaExhaustion, family string, multiFamily bool) *quotamonitor.QuotaWindow {
+	if w == nil || !info.Exhausted {
+		return w
+	}
+	unavailable := op != nil && op.Unavailable != nil && *op.Unavailable
+	// When account-level unavailable was cleared (e.g. Antigravity healthy Gemini
+	// cleared it despite a sibling Claude 429), require an explicit reset-cycle
+	// timestamp match on both sides so stale status_message text never clamps.
+	if !unavailable && (info.ResetAt == nil || w.ResetAt == nil) {
+		return w
+	}
+	if !info.MatchesWindow(*w, family, multiFamily) {
+		return w
+	}
+	cp := *w
+	reached := true
+	cp.LimitReached = &reached
+	return &cp
 }
 
 func findWindow(windows []quotamonitor.QuotaWindow, minutes int, names ...string) *quotamonitor.QuotaWindow {
@@ -221,9 +253,12 @@ func primarySecondaryAvailability(a quotamonitor.AccountQuota, primary, secondar
 			considered = append(considered, *w)
 		}
 	}
-	if !accountCountsTowardAvailability(a, considered) {
+	opExhaust := quotamonitor.ParseOperationalQuotaExhaustion(a.Operational)
+	if !accountCountsTowardAvailability(a, considered, opExhaust) {
 		return availabilitySample{}, false
 	}
+	primary = clampOperationallyExhaustedWindow(primary, a.Operational, opExhaust, "", false)
+	secondary = clampOperationallyExhaustedWindow(secondary, a.Operational, opExhaust, "", false)
 	return primarySecondarySample(primary, secondary)
 }
 
@@ -309,9 +344,16 @@ func antigravityAvailability(a quotamonitor.AccountQuota, family *regexp.Regexp)
 			considered = append(considered, *w)
 		}
 	}
-	if !antigravityAccountCountsTowardAvailability(a, considered) {
+	opExhaust := quotamonitor.ParseOperationalQuotaExhaustion(a.Operational)
+	if !antigravityAccountCountsTowardAvailability(a, considered, opExhaust) {
 		return availabilitySample{}, false
 	}
+	familyName := "gemini"
+	if family == antigravityClaudePattern {
+		familyName = "claude"
+	}
+	short = clampOperationallyExhaustedWindow(short, a.Operational, opExhaust, familyName, true)
+	weekly = clampOperationallyExhaustedWindow(weekly, a.Operational, opExhaust, familyName, true)
 	return primarySecondarySample(short, weekly)
 }
 

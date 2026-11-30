@@ -2186,6 +2186,14 @@ func probeAccountsProgressive(ctx context.Context, client *quotamonitor.Client, 
 				isAG := strings.EqualFold(a.Provider, "antigravity")
 				isClaude := strings.EqualFold(a.Provider, "claude")
 				isCodex := strings.EqualFold(a.Provider, "codex")
+				opExhaust := quotamonitor.ParseOperationalQuotaExhaustion(a.Operational)
+				opExhaustActive := opExhaust.Exhausted &&
+					a.Operational.Unavailable != nil && *a.Operational.Unavailable &&
+					opExhaust.ResetAt != nil && opExhaust.ResetAt.After(now())
+				opFamily := ""
+				if isAG {
+					opFamily = "gemini"
+				}
 				for _, w := range a.Windows {
 					if isClaude && (isClaudeBillingWindow(w) || isClaudeModelScopedWindow(w)) {
 						continue
@@ -2202,7 +2210,8 @@ func probeAccountsProgressive(ctx context.Context, client *quotamonitor.Client, 
 					if (w.LimitReached != nil && *w.LimitReached) ||
 						(w.Allowed != nil && !*w.Allowed) ||
 						(w.UsedPercent != nil && *w.UsedPercent >= 100) ||
-						(w.RemainingPercent != nil && *w.RemainingPercent <= 0) {
+						(w.RemainingPercent != nil && *w.RemainingPercent <= 0) ||
+						(opExhaustActive && opExhaust.MatchesWindow(w, opFamily, isAG)) {
 						isExhausted = true
 					}
 				}
@@ -2358,8 +2367,11 @@ func applyLastGoodWindows(accounts, previous []quotamonitor.AccountQuota) []quot
 					old.Unavailable != nil && !*old.Unavailable && old.Status == "active" &&
 					(op.Disabled == nil || !*op.Disabled) &&
 					(op.LastRefresh == nil || !op.LastRefresh.After(*p.LastSuccessAt)) {
-					switch strings.ToLower(strings.TrimSpace(op.Status)) {
-					case "", "active", "unavailable", "limited":
+					statusLow := strings.ToLower(strings.TrimSpace(op.Status))
+					opExhaust := quotamonitor.ParseOperationalQuotaExhaustion(op)
+					isOldQuotaError := statusLow == "error" && opExhaust.Exhausted &&
+						opExhaust.ResetAt != nil && !opExhaust.ResetAt.After(*p.LastSuccessAt)
+					if statusLow == "" || statusLow == "active" || statusLow == "unavailable" || statusLow == "limited" || isOldQuotaError {
 						op.Unavailable = clonePtr(old.Unavailable)
 						op.Status = old.Status
 						op.NextRetryAfter = clonePtr(old.NextRetryAfter)
