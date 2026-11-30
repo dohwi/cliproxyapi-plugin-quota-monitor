@@ -61,6 +61,8 @@ func Build(accounts []quotamonitor.AccountQuota, snapshotStale bool) []Summary {
 			if spec[0] == "codex" {
 				windows = quotamonitor.DistinctCodexWindows(windows)
 			}
+			opExhaust := quotamonitor.ParseOperationalQuotaExhaustion(account.Operational)
+			opUnavailable := account.Operational != nil && account.Operational.Unavailable != nil && *account.Operational.Unavailable
 			for _, window := range windows {
 				name, family, ok := overviewWindow(window, spec[0])
 				if !ok || family != spec[1] {
@@ -68,6 +70,12 @@ func Build(accounts []quotamonitor.AccountQuota, snapshotStale bool) []Summary {
 				}
 				names[name] = true
 				value := overviewWindowRemaining(window)
+				if opExhaust.Exhausted &&
+					(opUnavailable || (opExhaust.ResetAt != nil && window.ResetAt != nil)) &&
+					opExhaust.MatchesWindow(window, family, spec[0] == "antigravity") {
+					zero := 0.0
+					value = &zero
+				}
 				row := limits[name]
 				row.observe(value, window.ResetAt)
 				limits[name] = row
@@ -171,7 +179,7 @@ func overviewProvider(provider string) string {
 }
 
 func overviewDisabled(a quotamonitor.AccountQuota) bool {
-	return a.Operational != nil && ((a.Operational.Disabled != nil && *a.Operational.Disabled) || strings.EqualFold(strings.TrimSpace(a.Operational.Status), "disabled"))
+	return quotamonitor.AccountDisabled(a)
 }
 
 // Canonical labels prevent raw window/limit names (which may contain account

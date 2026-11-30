@@ -36,6 +36,69 @@ var (
 	opQuotaTextPattern   = regexp.MustCompile(`(?i)\b(resource_exhausted|quota_exhausted|quota_exceeded|insufficient_quota|rate_limit_exceeded|rate_limit_error|usage_limit_reached)\b|individual quota reached|quota reached|too many requests|\brate[- ]limit(?:ed)?\b|\b(?:http|status|code)[\s:=]+429\b`)
 )
 
+// AccountDisabled is the single source of truth for whether an account is
+// explicitly disabled in CLIProxyAPI (either Operational.Disabled == true or
+// Operational.Status == "disabled").
+func AccountDisabled(a AccountQuota) bool {
+	if a.Operational == nil {
+		return false
+	}
+	if a.Operational.Disabled != nil && *a.Operational.Disabled {
+		return true
+	}
+	return strings.EqualFold(strings.TrimSpace(a.Operational.Status), "disabled")
+}
+
+// IsOperationalAuthError reports whether op carries an explicit authentication,
+// permission, or suspension error (e.g. HTTP 401/403, UNAUTHENTICATED,
+// PERMISSION_DENIED, invalid_grant, revoked, suspended).
+func IsOperationalAuthError(op *OperationalStatus) bool {
+	if op == nil {
+		return false
+	}
+	msg := strings.TrimSpace(op.StatusMessage)
+	if msg == "" {
+		return false
+	}
+	if strings.HasPrefix(msg, "{") {
+		var envelope struct {
+			Code    int    `json:"code"`
+			Status  string `json:"status"`
+			Message string `json:"message"`
+			Error   *struct {
+				Code    int    `json:"code"`
+				Status  string `json:"status"`
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal([]byte(msg), &envelope); err == nil {
+			code := envelope.Code
+			errStatus := envelope.Status
+			errMsg := envelope.Message
+			if envelope.Error != nil {
+				if envelope.Error.Code != 0 {
+					code = envelope.Error.Code
+				}
+				if envelope.Error.Status != "" {
+					errStatus = envelope.Error.Status
+				}
+				if envelope.Error.Message != "" {
+					errMsg = envelope.Error.Message
+				}
+			}
+			errStatusUp := strings.ToUpper(strings.TrimSpace(errStatus))
+			if code == 401 || code == 403 || errStatusUp == "UNAUTHENTICATED" || errStatusUp == "PERMISSION_DENIED" {
+				return true
+			}
+			if code == 429 || errStatusUp == "RESOURCE_EXHAUSTED" {
+				return false
+			}
+			return errMsg != "" && opAuthFailurePattern.MatchString(errMsg)
+		}
+	}
+	return opAuthFailurePattern.MatchString(msg)
+}
+
 // IsOperationalQuotaExhausted reports whether op explicitly reflects a quota or
 // rate-limit error (e.g. HTTP 429 / RESOURCE_EXHAUSTED / QUOTA_EXHAUSTED) rather
 // than a generic or authentication failure.

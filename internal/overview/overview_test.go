@@ -197,3 +197,27 @@ func TestBuildLimitingResetTies(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildClampsOperational429DustToZero(t *testing.T) {
+	yes := true
+	reset := time.Date(2026, 12, 3, 7, 5, 43, 0, time.UTC)
+	accounts := []quotamonitor.AccountQuota{{
+		Provider: "antigravity",
+		Operational: &quotamonitor.OperationalStatus{
+			Unavailable:   &yes,
+			Status:        "error",
+			StatusMessage: `{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","details":[{"reason":"QUOTA_EXHAUSTED","metadata":{"model":"gemini-4-hydrogen-xhigh","quotaResetTimeStamp":"2026-12-03T07:05:43Z"}}]}}`,
+		},
+		Windows: []quotamonitor.QuotaWindow{
+			{Name: "Gemini Models / Weekly Limit Remaining", RemainingPercent: summaryTestPercent(0.65), ResetAt: &reset},
+			{Name: "Claude and GPT models / Weekly Limit Remaining", RemainingPercent: summaryTestPercent(100), ResetAt: &reset},
+		},
+	}}
+	got := Build(accounts, false)
+	if got[3].RemainingPercent == nil || *got[3].RemainingPercent != 0 {
+		t.Fatalf("antigravity gemini overview = %+v, want clamped 0%%", got[3])
+	}
+	if got[4].RemainingPercent == nil || *got[4].RemainingPercent != 100 {
+		t.Fatalf("antigravity claude overview = %+v, want unaffected 100%%", got[4])
+	}
+}

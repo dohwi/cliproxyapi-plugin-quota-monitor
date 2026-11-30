@@ -40,12 +40,17 @@ type Entry struct {
 	Tiers                  []TierEntry `json:"tiers,omitempty"`
 }
 
+// availabilitySample holds an account's resolved availability contribution.
+// When unusable is true (StatusError, auth failure, or non-quota Unavailable),
+// the account remains in the denominator and contributes 0% across effective
+// and any active short/weekly dimensions of its pool instead of dropping out.
 type availabilitySample struct {
 	effective float64
 	short     float64
 	hasShort  bool
 	weekly    float64
 	hasWeekly bool
+	unusable  bool
 }
 
 func floatPtr(v float64) *float64 {
@@ -93,8 +98,7 @@ func windowRemaining(w quotamonitor.QuotaWindow) (float64, bool) {
 }
 
 func accountIsDisabled(a quotamonitor.AccountQuota) bool {
-	op := a.Operational
-	return op != nil && ((op.Disabled != nil && *op.Disabled) || strings.EqualFold(strings.TrimSpace(op.Status), "disabled"))
+	return quotamonitor.AccountDisabled(a)
 }
 
 func hasExhaustedWindow(windows []quotamonitor.QuotaWindow) bool {
@@ -104,28 +108,6 @@ func hasExhaustedWindow(windows []quotamonitor.QuotaWindow) bool {
 		}
 	}
 	return false
-}
-
-// accountCountsTowardAvailability keeps exhausted-but-unavailable accounts in the
-// denominator as 0% instead of silently dropping them; disabled accounts never count.
-// A non-error, non-auth-failed account marked unavailable due to an explicit
-// upstream quota/rate-limit error (e.g. HTTP 429 RESOURCE_EXHAUSTED) also stays
-// counted even when the quota summary still reports tiny sub-percent dust.
-func accountCountsTowardAvailability(a quotamonitor.AccountQuota, windows []quotamonitor.QuotaWindow, opExhaust quotamonitor.OperationalQuotaExhaustion) bool {
-	if accountIsDisabled(a) {
-		return false
-	}
-	if a.Status == quotamonitor.StatusError {
-		return hasExhaustedWindow(windows)
-	}
-	op := a.Operational
-	if op != nil && op.Unavailable != nil && *op.Unavailable {
-		if strings.EqualFold(strings.TrimSpace(a.ErrorKind), "auth") {
-			return hasExhaustedWindow(windows)
-		}
-		return hasExhaustedWindow(windows) || opExhaust.Exhausted
-	}
-	return true
 }
 
 func antigravityFamilyWindows(a quotamonitor.AccountQuota) []quotamonitor.QuotaWindow {
@@ -142,26 +124,21 @@ func antigravityFamilyWindows(a quotamonitor.AccountQuota) []quotamonitor.QuotaW
 	return out
 }
 
-// antigravityAccountCountsTowardAvailability accounts for CLIProxyAPI's single
-// account-level operational.unavailable flag across Antigravity's two
-// independent quota families (Gemini and Claude/GPT). When a non-error,
-// non-auth-failed account is marked unavailable because one family hit 0% or
-// received an upstream 429 QUOTA_EXHAUSTED (even with sub-percent residual
-// remaining in retrieveUserQuotaSummary), both the exhausted family and the
-// healthy sibling family stay counted instead of silently dropping the account.
-func antigravityAccountCountsTowardAvailability(a quotamonitor.AccountQuota, familyWindows []quotamonitor.QuotaWindow, opExhaust quotamonitor.OperationalQuotaExhaustion) bool {
-	if accountIsDisabled(a) {
-		return false
-	}
+// accountIsUnusable reports whether a non-disabled account cannot currently
+// serve requests due to an error, auth failure, or non-quota operational block.
+// Such accounts stay in the fleet denominator at 0% so account counts never
+// fluctuate when an account fails or becomes unavailable.
+func accountIsUnusable(a quotamonitor.AccountQuota, windows, allFamilyWindows []quotamonitor.QuotaWindow, opExhaust quotamonitor.OperationalQuotaExhaustion) bool {
 	if a.Status == quotamonitor.StatusError || strings.EqualFold(strings.TrimSpace(a.ErrorKind), "auth") {
-		return hasExhaustedWindow(familyWindows)
+		return true
 	}
 	if a.Operational != nil && a.Operational.Unavailable != nil && *a.Operational.Unavailable {
-		return hasExhaustedWindow(familyWindows) ||
-			hasExhaustedWindow(antigravityFamilyWindows(a)) ||
-			opExhaust.Exhausted
+		if opExhaust.Exhausted || hasExhaustedWindow(windows) || hasExhaustedWindow(allFamilyWindows) {
+			return false
+		}
+		return true
 	}
-	return true
+	return false
 }
 
 func clampOperationallyExhaustedWindow(w *quotamonitor.QuotaWindow, op *quotamonitor.OperationalStatus, info quotamonitor.OperationalQuotaExhaustion, family string, multiFamily bool) *quotamonitor.QuotaWindow {
@@ -247,6 +224,9 @@ func codexAvailability(a quotamonitor.AccountQuota) (availabilitySample, bool) {
 // percent (min(5h, 7d)) while also preserving each measured window separately.
 // A depleted weekly window (0%) always blocks immediate 5h usage as well.
 func primarySecondaryAvailability(a quotamonitor.AccountQuota, primary, secondary *quotamonitor.QuotaWindow) (availabilitySample, bool) {
+	if accountIsDisabled(a) {
+		return availabilitySample{}, false
+	}
 	var considered []quotamonitor.QuotaWindow
 	for _, w := range []*quotamonitor.QuotaWindow{primary, secondary} {
 		if w != nil {
@@ -254,12 +234,18 @@ func primarySecondaryAvailability(a quotamonitor.AccountQuota, primary, secondar
 		}
 	}
 	opExhaust := quotamonitor.ParseOperationalQuotaExhaustion(a.Operational)
-	if !accountCountsTowardAvailability(a, considered, opExhaust) {
-		return availabilitySample{}, false
+	if accountIsUnusable(a, considered, nil, opExhaust) {
+		return availabilitySample{effective: 0, unusable: true}, true
 	}
 	primary = clampOperationallyExhaustedWindow(primary, a.Operational, opExhaust, "", false)
 	secondary = clampOperationallyExhaustedWindow(secondary, a.Operational, opExhaust, "", false)
-	return primarySecondarySample(primary, secondary)
+	if sample, ok := primarySecondarySample(primary, secondary); ok {
+		return sample, true
+	}
+	if a.Operational != nil && a.Operational.Unavailable != nil && *a.Operational.Unavailable && opExhaust.Exhausted {
+		return availabilitySample{effective: 0, unusable: true}, true
+	}
+	return availabilitySample{}, false
 }
 
 func primarySecondarySample(primary, secondary *quotamonitor.QuotaWindow) (availabilitySample, bool) {
@@ -282,8 +268,9 @@ func primarySecondarySample(primary, secondary *quotamonitor.QuotaWindow) (avail
 		sample.weekly = weeklyVal
 	}
 	if shortKnown {
-		// Weekly exhaustion blocks immediate usage even if the 5h bucket is full.
-		if weeklyKnown && weeklyVal == 0 {
+		// Weekly exhaustion (including sub-1% residual dust) blocks immediate
+		// usage even if the 5h bucket still shows remaining capacity.
+		if weeklyKnown && weeklyVal < 1.0 {
 			sample.short = 0
 		} else {
 			sample.short = shortVal
@@ -306,9 +293,9 @@ func antigravityWindowKind(w quotamonitor.QuotaWindow) int {
 	}
 	name := strings.ToLower(strings.TrimSpace(w.Name))
 	switch {
-	case strings.Contains(name, "weekly") || strings.Contains(name, "7d") || strings.Contains(name, "7-day"):
+	case strings.Contains(name, "weekly") || strings.Contains(name, "7d") || strings.Contains(name, "7-day") || strings.Contains(name, "seven-day") || strings.Contains(name, "seven day"):
 		return windowWeeklyMinutes
-	case strings.Contains(name, "five hour") || strings.Contains(name, "five-hour") || strings.Contains(name, "5h"):
+	case strings.Contains(name, "five hour") || strings.Contains(name, "five-hour") || strings.Contains(name, "5h") || strings.Contains(name, "5-hour"):
 		return windowFiveHourMinutes
 	default:
 		return 0
@@ -316,6 +303,9 @@ func antigravityWindowKind(w quotamonitor.QuotaWindow) int {
 }
 
 func antigravityAvailability(a quotamonitor.AccountQuota, family *regexp.Regexp) (availabilitySample, bool) {
+	if accountIsDisabled(a) {
+		return availabilitySample{}, false
+	}
 	var short, weekly *quotamonitor.QuotaWindow
 	minShort, minWeekly := 101.0, 101.0
 	for i := range a.Windows {
@@ -345,8 +335,14 @@ func antigravityAvailability(a quotamonitor.AccountQuota, family *regexp.Regexp)
 		}
 	}
 	opExhaust := quotamonitor.ParseOperationalQuotaExhaustion(a.Operational)
-	if !antigravityAccountCountsTowardAvailability(a, considered, opExhaust) {
-		return availabilitySample{}, false
+	if accountIsUnusable(a, considered, antigravityFamilyWindows(a), opExhaust) {
+		// If the account has measured windows in the other family but none in this
+		// family (e.g. a Gemini-only account with no Claude/GPT bucket), do not
+		// invent a 0% entry in a family it does not serve.
+		if len(considered) == 0 && len(antigravityFamilyWindows(a)) > 0 {
+			return availabilitySample{}, false
+		}
+		return availabilitySample{effective: 0, unusable: true}, true
 	}
 	familyName := "gemini"
 	if family == antigravityClaudePattern {
@@ -354,7 +350,14 @@ func antigravityAvailability(a quotamonitor.AccountQuota, family *regexp.Regexp)
 	}
 	short = clampOperationallyExhaustedWindow(short, a.Operational, opExhaust, familyName, true)
 	weekly = clampOperationallyExhaustedWindow(weekly, a.Operational, opExhaust, familyName, true)
-	return primarySecondarySample(short, weekly)
+	if sample, ok := primarySecondarySample(short, weekly); ok {
+		return sample, true
+	}
+	if a.Operational != nil && a.Operational.Unavailable != nil && *a.Operational.Unavailable && opExhaust.Exhausted &&
+		(opExhaust.Family == "" || strings.EqualFold(opExhaust.Family, familyName)) {
+		return availabilitySample{effective: 0, unusable: true}, true
+	}
+	return availabilitySample{}, false
 }
 
 func roundTenth(v float64) float64 { return math.Round(v*10) / 10 }
@@ -465,15 +468,12 @@ func accountModelPoolMeta(provName string, a quotamonitor.AccountQuota) (sig str
 }
 
 // partitionProviderPools derives stable model-set pool topology across all
-// non-disabled accounts of a provider, then populates each pool's contributing
-// subset via contributes(a). Using the non-disabled fleet for topology prevents
-// a single pool's transient probe failure from collapsing split keys/labels back
-// into a merged pool, and avoids creating synthetic "ag:full"/"ag:lite" pools
-// alongside exact model-set pools.
-func partitionProviderPools(accounts []quotamonitor.AccountQuota, provName string, contributes func(quotamonitor.AccountQuota) bool) ([]modelPool, bool) {
+// non-disabled accounts of a provider. Every non-disabled account stays in its
+// pool regardless of transient errors or quota exhaustion so pool identities
+// and account counts never fluctuate on health changes.
+func partitionProviderPools(accounts []quotamonitor.AccountQuota, provName string) ([]modelPool, bool) {
 	type taggedAccount struct {
 		acc      quotamonitor.AccountQuota
-		contrib  bool
 		sig      string
 		sortCnt  int
 		exactCnt int
@@ -483,17 +483,12 @@ func partitionProviderPools(accounts []quotamonitor.AccountQuota, provName strin
 	var fleet []taggedAccount
 	hasExactFull := false
 	hasExactLite := false
-	hasAnyContrib := false
 	for _, a := range accounts {
 		if !strings.EqualFold(strings.TrimSpace(a.Provider), provName) {
 			continue
 		}
 		if accountIsDisabled(a) {
 			continue
-		}
-		c := contributes(a)
-		if c {
-			hasAnyContrib = true
 		}
 		sig, sortCnt, exactCnt, isLite, exact := accountModelPoolMeta(provName, a)
 		if exact {
@@ -504,24 +499,20 @@ func partitionProviderPools(accounts []quotamonitor.AccountQuota, provName strin
 			}
 		}
 		fleet = append(fleet, taggedAccount{
-			acc: a, contrib: c, sig: sig, sortCnt: sortCnt, exactCnt: exactCnt, isLite: isLite, exact: exact,
+			acc: a, sig: sig, sortCnt: sortCnt, exactCnt: exactCnt, isLite: isLite, exact: exact,
 		})
 	}
-	if !hasAnyContrib {
+	if len(fleet) == 0 {
 		return nil, false
 	}
 
 	bySig := make(map[string]*modelPool)
 	var tierAttach []taggedAccount
 	var unknown []taggedAccount
-	var allContrib []quotamonitor.AccountQuota
 	var allFleet []quotamonitor.AccountQuota
 
 	for _, item := range fleet {
 		allFleet = append(allFleet, item.acc)
-		if item.contrib {
-			allContrib = append(allContrib, item.acc)
-		}
 		if item.sig == "" {
 			unknown = append(unknown, item)
 			continue
@@ -552,9 +543,7 @@ func partitionProviderPools(accounts []quotamonitor.AccountQuota, provName strin
 			}
 		}
 		p.allAccounts = append(p.allAccounts, item.acc)
-		if item.contrib {
-			p.accounts = append(p.accounts, item.acc)
-		}
+		p.accounts = append(p.accounts, item.acc)
 	}
 
 	if len(bySig) <= 1 {
@@ -570,7 +559,7 @@ func partitionProviderPools(accounts []quotamonitor.AccountQuota, provName strin
 		}
 		return []modelPool{{
 			sig: sig, sortModelCount: sortModelCount, exactModelCount: exactModelCount,
-			isLite: isLite, accounts: allContrib, allAccounts: allFleet,
+			isLite: isLite, accounts: allFleet, allAccounts: allFleet,
 		}}, false
 	}
 
@@ -602,15 +591,11 @@ func partitionProviderPools(accounts []quotamonitor.AccountQuota, provName strin
 			}
 		}
 		pools[target].allAccounts = append(pools[target].allAccounts, item.acc)
-		if item.contrib {
-			pools[target].accounts = append(pools[target].accounts, item.acc)
-		}
+		pools[target].accounts = append(pools[target].accounts, item.acc)
 	}
 	for _, item := range unknown {
 		pools[0].allAccounts = append(pools[0].allAccounts, item.acc)
-		if item.contrib {
-			pools[0].accounts = append(pools[0].accounts, item.acc)
-		}
+		pools[0].accounts = append(pools[0].accounts, item.acc)
 	}
 	return pools, true
 }
@@ -630,7 +615,7 @@ func AccountPoolKeys(accounts []quotamonitor.AccountQuota) map[string]string {
 			continue
 		}
 		seenProv[prov] = true
-		pools, split := partitionProviderPools(accounts, prov, func(quotamonitor.AccountQuota) bool { return true })
+		pools, split := partitionProviderPools(accounts, prov)
 		if !split {
 			for _, p := range pools {
 				for _, acc := range p.allAccounts {
@@ -770,10 +755,7 @@ func Compute(accounts []quotamonitor.AccountQuota) []Entry {
 	var families []family
 
 	appendSingleFamilyPools := func(provName, baseKey, baseLabel, baseShort string, sampleFn func(quotamonitor.AccountQuota) (availabilitySample, bool)) {
-		pools, split := partitionProviderPools(accounts, provName, func(a quotamonitor.AccountQuota) bool {
-			_, ok := sampleFn(a)
-			return ok
-		})
+		pools, split := partitionProviderPools(accounts, provName)
 		if len(pools) == 0 {
 			return
 		}
@@ -801,11 +783,7 @@ func Compute(accounts []quotamonitor.AccountQuota) []Entry {
 	appendSingleFamilyPools("claude", "claude", "Claude", "CC", claudeAvailability)
 	appendSingleFamilyPools("codex", "codex", "GPT", "GPT", codexAvailability)
 
-	agPools, agSplit := partitionProviderPools(accounts, "antigravity", func(a quotamonitor.AccountQuota) bool {
-		_, okG := antigravityAvailability(a, antigravityGeminiPattern)
-		_, okC := antigravityAvailability(a, antigravityClaudePattern)
-		return okG || okC
-	})
+	agPools, agSplit := partitionProviderPools(accounts, "antigravity")
 	if len(agPools) > 0 {
 		if !agSplit {
 			families = append(families,
@@ -886,45 +864,63 @@ func Compute(accounts []quotamonitor.AccountQuota) []Entry {
 		}
 		byTier := map[string]*tierAgg{}
 		hasKnownTier := false
+		type resolvedSample struct {
+			account quotamonitor.AccountQuota
+			sample  availabilitySample
+		}
+		resolved := make([]resolvedSample, 0, len(f.poolAccounts))
+		poolHasShort, poolHasWeekly := false, false
 		for _, a := range f.poolAccounts {
 			if s, ok := f.value(a); ok {
-				plan := quotamonitor.NormalizePlanType(a.Provider, a.PlanType)
-				meta := tierInfo(a.Provider, plan)
-				isLiteAccount := isLitePool || (f.provName == "antigravity" && quotamonitor.NormalizeAntigravityTier(a.ModelTier) == quotamonitor.AntigravityTierLite)
-				if isLiteAccount && plan == "pro" {
-					meta.label = "AI Pro Trial"
-				}
-				weightedSum += s.effective * meta.weight
-				weightTotal += meta.weight
+				resolved = append(resolved, resolvedSample{account: a, sample: s})
 				if s.hasShort {
-					shortWeightedSum += s.short * meta.weight
-					shortWeightTotal += meta.weight
+					poolHasShort = true
 				}
 				if s.hasWeekly {
-					weeklyWeightedSum += s.weekly * meta.weight
-					weeklyWeightTotal += meta.weight
+					poolHasWeekly = true
 				}
-				n++
-				if plan != "" {
-					hasKnownTier = true
-				}
-				agg := byTier[plan]
-				if agg == nil {
-					agg = &tierAgg{tier: plan, meta: meta}
-					byTier[plan] = agg
-				} else if meta.label == "AI Pro Trial" {
-					agg.meta.label = "AI Pro Trial"
-				}
-				agg.sum += s.effective
-				agg.count++
-				if s.hasShort {
-					agg.shortSum += s.short
-					agg.shortCount++
-				}
-				if s.hasWeekly {
-					agg.weeklySum += s.weekly
-					agg.weeklyCount++
-				}
+			}
+		}
+		for _, rs := range resolved {
+			a, s := rs.account, rs.sample
+			plan := quotamonitor.NormalizePlanType(a.Provider, a.PlanType)
+			meta := tierInfo(a.Provider, plan)
+			isLiteAccount := isLitePool || (f.provName == "antigravity" && quotamonitor.NormalizeAntigravityTier(a.ModelTier) == quotamonitor.AntigravityTierLite)
+			if isLiteAccount && plan == "pro" {
+				meta.label = "AI Pro Trial"
+			}
+			hasShort := s.hasShort || (s.unusable && poolHasShort)
+			hasWeekly := s.hasWeekly || (s.unusable && poolHasWeekly)
+			weightedSum += s.effective * meta.weight
+			weightTotal += meta.weight
+			if hasShort {
+				shortWeightedSum += s.short * meta.weight
+				shortWeightTotal += meta.weight
+			}
+			if hasWeekly {
+				weeklyWeightedSum += s.weekly * meta.weight
+				weeklyWeightTotal += meta.weight
+			}
+			n++
+			if plan != "" {
+				hasKnownTier = true
+			}
+			agg := byTier[plan]
+			if agg == nil {
+				agg = &tierAgg{tier: plan, meta: meta}
+				byTier[plan] = agg
+			} else if meta.label == "AI Pro Trial" {
+				agg.meta.label = "AI Pro Trial"
+			}
+			agg.sum += s.effective
+			agg.count++
+			if hasShort {
+				agg.shortSum += s.short
+				agg.shortCount++
+			}
+			if hasWeekly {
+				agg.weeklySum += s.weekly
+				agg.weeklyCount++
 			}
 		}
 		if n > 0 && weightTotal > 0 {

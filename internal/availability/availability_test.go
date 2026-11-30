@@ -88,17 +88,19 @@ func TestComputeCodexWeeklyOnlyAvailability(t *testing.T) {
 	}
 }
 
-func TestComputeKeepsExhaustedUnavailableAccountAtZero(t *testing.T) {
+func TestComputeKeepsErrorAndUnavailableAccountsInDenominatorAtZero(t *testing.T) {
 	yes := true
 	accounts := []quotamonitor.AccountQuota{
 		{Provider: "claude", Status: quotamonitor.StatusKnown, Windows: []quotamonitor.QuotaWindow{availWin("five-hour", 300, 100)}},
 		{Provider: "claude", Status: quotamonitor.StatusError, Operational: &quotamonitor.OperationalStatus{Unavailable: &yes}, Windows: []quotamonitor.QuotaWindow{availWin("five-hour", 300, 0)}},
-		// Unavailable without a known zero is unknown, so it is dropped rather than guessed.
+		// Unusable error/unavailable accounts stay in the denominator at 0% so account counts never fluctuate.
 		{Provider: "claude", Status: quotamonitor.StatusError, Operational: &quotamonitor.OperationalStatus{Unavailable: &yes}, Windows: []quotamonitor.QuotaWindow{availWin("five-hour", 300, 70)}},
 	}
-	if got := availEntry(t, Compute(accounts), "claude"); got.RemainingPercent != 50 || got.Accounts != 2 {
-		t.Fatalf("claude = %+v, want 50%% over 2 accounts", got)
+	got := availEntry(t, Compute(accounts), "claude")
+	if got.RemainingPercent != 33.3 || got.Accounts != 3 {
+		t.Fatalf("claude = %+v, want 33.3%% over 3 accounts", got)
 	}
+	assertOptFloat(t, "claude.short", got.ShortRemainingPercent, fptr(33.3))
 }
 
 func TestComputeSplitsAntigravityFamilies(t *testing.T) {
@@ -556,7 +558,7 @@ func TestComputeDynamicModelSetSplitAndMerge(t *testing.T) {
 		t.Fatalf("agAllLite[1] = %+v", agAllLite[1])
 	}
 
-	// 9. Transient error in Pool 0 (AI Ultra) must NOT collapse Pool 1 (AI Pro Trial) into unified antigravity_gemini.
+	// 9. Transient error in Pool 0 (AI Ultra) stays counted at 0% and never collapses Pool 1 (AI Pro Trial).
 	fullModels := []string{"gemini-4-argon-high", "gemini-4-carbon-high", "claude-opus-5-5-high"}
 	liteModels := []string{"gemini-3.8-flash-high", "gemini-4-hydrogen-xhigh"}
 	transientErr := Compute([]quotamonitor.AccountQuota{
@@ -565,7 +567,12 @@ func TestComputeDynamicModelSetSplitAndMerge(t *testing.T) {
 		{Provider: "antigravity", PlanType: "pro", Models: liteModels, Status: quotamonitor.StatusKnown,
 			Windows: []quotamonitor.QuotaWindow{availWin("Gemini Models / Five Hour Limit Remaining", 300, 50)}},
 	})
-	if len(transientErr) != 1 || transientErr[0].Key != "antigravity_lite_gemini" || transientErr[0].Label != "AGY (AI Pro Trial) · Gemini" {
+	pool0Gem := availEntry(t, transientErr, "antigravity_gemini")
+	if pool0Gem.Accounts != 1 || pool0Gem.RemainingPercent != 0 {
+		t.Fatalf("Pool 0 error account must remain at 0%% over 1 account: %+v", pool0Gem)
+	}
+	pool1Gem := availEntry(t, transientErr, "antigravity_lite_gemini")
+	if pool1Gem.Label != "AGY (AI Pro Trial) · Gemini" || pool1Gem.Accounts != 1 || pool1Gem.RemainingPercent != 50 {
 		t.Fatalf("transient Pool 0 error collapsed split identity: %+v", transientErr)
 	}
 
@@ -685,7 +692,7 @@ func TestComputeAntigravitySiblingExhaustionKeepsHealthyFamily(t *testing.T) {
 		}
 	})
 
-	t.Run("unavailable without any exhausted family window drops both families", func(t *testing.T) {
+	t.Run("unavailable without any exhausted family window counts both families at zero", func(t *testing.T) {
 		accounts := []quotamonitor.AccountQuota{{
 			Provider: "antigravity", Status: quotamonitor.StatusKnown,
 			Operational: &quotamonitor.OperationalStatus{Unavailable: &yes, Status: "error"},
@@ -695,12 +702,15 @@ func TestComputeAntigravitySiblingExhaustionKeepsHealthyFamily(t *testing.T) {
 				availWin("other-surface / daily", 1440, 0),
 			},
 		}}
-		if got := Compute(accounts); len(got) != 0 {
-			t.Fatalf("unavailable account without family exhaustion should be excluded: %+v", got)
+		got := Compute(accounts)
+		g := availEntry(t, got, "antigravity_gemini")
+		c := availEntry(t, got, "antigravity_claude")
+		if g.Accounts != 1 || g.RemainingPercent != 0 || c.Accounts != 1 || c.RemainingPercent != 0 {
+			t.Fatalf("non-quota unavailable account must stay counted at 0%% in both families: %+v", got)
 		}
 	})
 
-	t.Run("status error or auth error never counts stale healthy sibling family", func(t *testing.T) {
+	t.Run("status error or auth error counts both families at zero without leaking stale sibling quota", func(t *testing.T) {
 		for _, tc := range []struct {
 			name      string
 			status    quotamonitor.Status
@@ -719,8 +729,10 @@ func TestComputeAntigravitySiblingExhaustionKeepsHealthyFamily(t *testing.T) {
 					},
 				}}
 				entries := Compute(accounts)
-				if len(entries) != 1 || entries[0].Key != "antigravity_gemini" || entries[0].RemainingPercent != 0 {
-					t.Fatalf("want only exhausted antigravity_gemini at 0%%, got %+v", entries)
+				g := availEntry(t, entries, "antigravity_gemini")
+				c := availEntry(t, entries, "antigravity_claude")
+				if g.Accounts != 1 || g.RemainingPercent != 0 || c.Accounts != 1 || c.RemainingPercent != 0 {
+					t.Fatalf("want both families counted at 0%%, got %+v", entries)
 				}
 			})
 		}
@@ -910,7 +922,7 @@ func TestComputeAntigravityOperationalQuotaExhaustionWithSubPercentResidual(t *t
 		}
 	})
 
-	t.Run("auth failure unavailable without exhausted window is still dropped", func(t *testing.T) {
+	t.Run("auth failure unavailable without exhausted window counts at zero in both families", func(t *testing.T) {
 		accounts := []quotamonitor.AccountQuota{{
 			Provider: "antigravity", Status: quotamonitor.StatusKnown,
 			Operational: &quotamonitor.OperationalStatus{
@@ -923,9 +935,107 @@ func TestComputeAntigravityOperationalQuotaExhaustionWithSubPercentResidual(t *t
 				availWinAt("Claude and GPT models / Weekly Limit Remaining", 10080, 100, claudeReset),
 			},
 		}}
-		if got := Compute(accounts); len(got) != 0 {
-			t.Fatalf("401 unavailable account without 0%% window must be excluded: %+v", got)
+		got := Compute(accounts)
+		g := availEntry(t, got, "antigravity_gemini")
+		c := availEntry(t, got, "antigravity_claude")
+		if g.Accounts != 1 || g.RemainingPercent != 0 || c.Accounts != 1 || c.RemainingPercent != 0 {
+			t.Fatalf("401 unavailable account must count as 0%% in both families: %+v", got)
 		}
+	})
+
+	t.Run("stable denominator invariant: 0/100/100 and error/100/100 both keep 3 accounts at 66.7%", func(t *testing.T) {
+		cases := []struct {
+			name     string
+			accounts []quotamonitor.AccountQuota
+		}{
+			{
+				name: "exhausted plus two full",
+				accounts: []quotamonitor.AccountQuota{
+					{Provider: "claude", PlanType: "pro", Status: quotamonitor.StatusKnown, Windows: []quotamonitor.QuotaWindow{availWin("five-hour", 300, 0), availWin("weekly", 10080, 0)}},
+					{Provider: "claude", PlanType: "pro", Status: quotamonitor.StatusKnown, Windows: []quotamonitor.QuotaWindow{availWin("five-hour", 300, 100), availWin("weekly", 10080, 100)}},
+					{Provider: "claude", PlanType: "pro", Status: quotamonitor.StatusKnown, Windows: []quotamonitor.QuotaWindow{availWin("five-hour", 300, 100), availWin("weekly", 10080, 100)}},
+				},
+			},
+			{
+				name: "windowless error account plus two full",
+				accounts: []quotamonitor.AccountQuota{
+					{Provider: "claude", PlanType: "pro", Status: quotamonitor.StatusError, ErrorKind: "auth"},
+					{Provider: "claude", PlanType: "pro", Status: quotamonitor.StatusKnown, Windows: []quotamonitor.QuotaWindow{availWin("five-hour", 300, 100), availWin("weekly", 10080, 100)}},
+					{Provider: "claude", PlanType: "pro", Status: quotamonitor.StatusKnown, Windows: []quotamonitor.QuotaWindow{availWin("five-hour", 300, 100), availWin("weekly", 10080, 100)}},
+				},
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				got := availEntry(t, Compute(tc.accounts), "claude")
+				if got.Accounts != 3 || got.RemainingPercent != 66.7 {
+					t.Fatalf("claude = %+v, want 3 accounts at 66.7%%", got)
+				}
+				assertOptFloat(t, "short", got.ShortRemainingPercent, fptr(66.7))
+				assertOptFloat(t, "weekly", got.WeeklyRemainingPercent, fptr(66.7))
+				if len(got.Tiers) != 1 || got.Tiers[0].Accounts != 3 || got.Tiers[0].RemainingPercent != 66.7 {
+					t.Fatalf("tier = %+v, want 3 accounts at 66.7%%", got.Tiers)
+				}
+			})
+		}
+	})
+
+	t.Run("codex weekly-only pool with windowless error keeps 2 accounts without fabricating 5h", func(t *testing.T) {
+		accounts := []quotamonitor.AccountQuota{
+			{Provider: "codex", PlanType: "pro_100", Status: quotamonitor.StatusError},
+			{Provider: "codex", PlanType: "pro_100", Status: quotamonitor.StatusKnown, Windows: []quotamonitor.QuotaWindow{availWin("primary", 10080, 100)}},
+		}
+		got := availEntry(t, Compute(accounts), "codex")
+		if got.Accounts != 2 || got.RemainingPercent != 50 {
+			t.Fatalf("codex = %+v, want 2 accounts at 50%%", got)
+		}
+		assertOptFloat(t, "codex.short", got.ShortRemainingPercent, nil)
+		assertOptFloat(t, "codex.weekly", got.WeeklyRemainingPercent, fptr(50))
+	})
+
+	t.Run("gemini-only error account does not invent phantom claude family entry", func(t *testing.T) {
+		accounts := []quotamonitor.AccountQuota{{
+			Provider: "antigravity", Status: quotamonitor.StatusError,
+			Windows: []quotamonitor.QuotaWindow{
+				availWinAt("Gemini Models / Weekly Limit Remaining", 10080, 0, gemReset1),
+			},
+		}}
+		got := Compute(accounts)
+		if len(got) != 1 || got[0].Key != "antigravity_gemini" || got[0].Accounts != 1 || got[0].RemainingPercent != 0 {
+			t.Fatalf("gemini-only error account should only count in gemini family: %+v", got)
+		}
+	})
+
+	t.Run("sub-1% weekly dust zeroes 5h even after restart before first 429", func(t *testing.T) {
+		accounts := []quotamonitor.AccountQuota{
+			{
+				Provider: "antigravity", PlanType: "pro", ModelTier: "lite", Status: quotamonitor.StatusKnown,
+				Windows: []quotamonitor.QuotaWindow{
+					availWinAt("Gemini Models / Five Hour Limit Remaining", 300, 96.5, shortReset),
+					availWinAt("Gemini Models / Weekly Limit Remaining", 10080, 0.656, gemReset1),
+				},
+			},
+			{
+				Provider: "antigravity", PlanType: "pro", ModelTier: "lite", Status: quotamonitor.StatusKnown,
+				Windows: []quotamonitor.QuotaWindow{
+					availWinAt("Gemini Models / Five Hour Limit Remaining", 300, 97.8, shortReset),
+					availWinAt("Gemini Models / Weekly Limit Remaining", 10080, 0.538, gemReset2),
+				},
+			},
+			{
+				Provider: "antigravity", PlanType: "pro", ModelTier: "lite", Status: quotamonitor.StatusKnown,
+				Windows: []quotamonitor.QuotaWindow{
+					availWinAt("Gemini Models / Five Hour Limit Remaining", 300, 99.4, shortReset),
+					availWinAt("Gemini Models / Weekly Limit Remaining", 10080, 0, gemReset3),
+				},
+			},
+		}
+		got := availEntry(t, Compute(accounts), "antigravity_gemini")
+		if got.Accounts != 3 {
+			t.Fatalf("accounts = %d, want 3", got.Accounts)
+		}
+		assertOptFloat(t, "short", got.ShortRemainingPercent, fptr(0))
+		assertOptFloat(t, "weekly", got.WeeklyRemainingPercent, fptr(0.4))
 	})
 
 	t.Run("claude single-family operational 429 with dust remaining counts at zero", func(t *testing.T) {

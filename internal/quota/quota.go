@@ -1003,6 +1003,13 @@ func (a *Adapter) processEntry(entry rawAuthEntry, now time.Time) AccountQuota {
 		res.Error = "invalid observed_at"
 		return res
 	}
+	if observedAt != nil && observedAt.Sub(now) > MaxClockFutureTolerance {
+		// Future timestamp beyond tolerance: mark error without recording the
+		// invalid future ObservedAt so it cannot supersede valid cached state.
+		res.Status = StatusError
+		res.Error = fmt.Sprintf("observed_at is too far in the future (%s > clock %s + %s)", observedAt.Format(time.RFC3339), now.Format(time.RFC3339), MaxClockFutureTolerance)
+		return res
+	}
 	res.ObservedAt = observedAt
 
 	// Filter and whitelist signals (only recognized passive quota headers)
@@ -1015,14 +1022,8 @@ func (a *Adapter) processEntry(entry rawAuthEntry, now time.Time) AccountQuota {
 	}
 	res.RawSignals = safeSignals
 
-	// Check observed_at validity and staleness
+	// Check observed_at staleness
 	if observedAt != nil {
-		if observedAt.Sub(now) > MaxClockFutureTolerance {
-			// Future timestamp beyond tolerance: mark unknown/error with reason, NEVER clamp to now
-			res.Status = StatusError
-			res.Error = fmt.Sprintf("observed_at is too far in the future (%s > clock %s + %s)", observedAt.Format(time.RFC3339), now.Format(time.RFC3339), MaxClockFutureTolerance)
-			return res
-		}
 		if now.Sub(*observedAt) > a.StaleThreshold {
 			res.Status = StatusStale
 			res.Stale = true
@@ -2646,9 +2647,13 @@ func appendMissingWindows(dst, incoming []QuotaWindow) []QuotaWindow {
 }
 
 // antigravityFamiliesComplete reports whether another endpoint could add
-// nothing: either neither known family is present (unknown layout, trust the
-// response) or both Gemini and Claude/GPT windows are present.
+// nothing: at least one measured window exists and either neither known family
+// is present (unknown layout, trust the response) or both Gemini and Claude/GPT
+// windows are present.
 func antigravityFamiliesComplete(ws []QuotaWindow) bool {
+	if !HasMeasuredQuotaWindow(ws) {
+		return false
+	}
 	gemini, third := false, false
 	for _, w := range ws {
 		if !WindowHasMeasurement(w) {

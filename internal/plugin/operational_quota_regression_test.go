@@ -255,3 +255,155 @@ func TestAntigravityClaudeSubPercent429StillClampsAfterHealthyGeminiProbe(t *tes
 		t.Fatalf("expected antigravity_claude clamped to 0%% despite cleared account Unavailable, got %+v", entries)
 	}
 }
+
+func TestSystemicStabilityRegressions(t *testing.T) {
+	t.Run("sanitizeAccountsWithSelection marks 429 dust window LimitReached without mutating source", func(t *testing.T) {
+		yes := true
+		reset := time.Date(2026, 12, 3, 7, 5, 43, 0, time.UTC)
+		dust := 0.54
+		full := 100.0
+		src := []quotamonitor.AccountQuota{{
+			AccountKey: "ag-1",
+			Provider:   "antigravity",
+			Status:     quotamonitor.StatusKnown,
+			Operational: &quotamonitor.OperationalStatus{
+				Unavailable:   &yes,
+				Status:        "error",
+				StatusMessage: `{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","details":[{"reason":"QUOTA_EXHAUSTED","metadata":{"model":"gemini-4-hydrogen-xhigh","quotaResetTimeStamp":"2026-12-03T07:05:43Z"}}]}}`,
+			},
+			Windows: []quotamonitor.QuotaWindow{
+				{Name: "Gemini Models / Weekly Limit Remaining", RemainingPercent: &dust, ResetAt: &reset},
+				{Name: "Claude and GPT models / Weekly Limit Remaining", RemainingPercent: &full, ResetAt: &reset},
+			},
+		}}
+		safe := sanitizeAccountsWithSelection(src, nil)
+		if len(safe) != 1 || safe[0].Windows[0].LimitReached == nil || !*safe[0].Windows[0].LimitReached {
+			t.Fatalf("expected sanitized Gemini dust window to have LimitReached=true, got %+v", safe)
+		}
+		if safe[0].Windows[1].LimitReached != nil {
+			t.Fatalf("healthy Claude window must not be marked LimitReached: %+v", safe[0].Windows[1])
+		}
+		if src[0].Windows[0].LimitReached != nil {
+			t.Fatalf("sanitizeAccountsWithSelection mutated source slice")
+		}
+	})
+
+	t.Run("reconcileOperationalAfterProbe never clears auth errors or plain-text 429 dust", func(t *testing.T) {
+		yes := true
+		nowTime := time.Date(2026, 11, 30, 4, 0, 0, 0, time.UTC)
+		dust := 0.5
+		healthy := 80.0
+
+		authAcc := quotamonitor.AccountQuota{
+			Provider: "claude",
+			Operational: &quotamonitor.OperationalStatus{
+				Unavailable:   &yes,
+				Status:        "error",
+				StatusMessage: `{"error":{"code":401,"status":"UNAUTHENTICATED","message":"invalid credentials"}}`,
+			},
+			Windows: []quotamonitor.QuotaWindow{{Name: "five-hour", RemainingPercent: &healthy}},
+		}
+		reconcileOperationalAfterProbe(&authAcc, nowTime)
+		if authAcc.Operational.Unavailable == nil || !*authAcc.Operational.Unavailable || authAcc.Operational.Status != "error" {
+			t.Fatalf("auth error must never be cleared by probe reconciliation: %+v", authAcc.Operational)
+		}
+
+		plain429 := quotamonitor.AccountQuota{
+			Provider: "claude",
+			Operational: &quotamonitor.OperationalStatus{
+				Unavailable:   &yes,
+				Status:        "error",
+				StatusMessage: "HTTP 429: rate limit exceeded",
+			},
+			Windows: []quotamonitor.QuotaWindow{{Name: "five-hour", RemainingPercent: &dust}},
+		}
+		reconcileOperationalAfterProbe(&plain429, nowTime)
+		if plain429.Operational.Unavailable == nil || !*plain429.Operational.Unavailable {
+			t.Fatalf("plain-text 429 without ResetAt on dust window must stay unavailable: %+v", plain429.Operational)
+		}
+	})
+
+	t.Run("applyLastGoodWindows does not clobber newer valid passive data with old probe error and respects new future retry", func(t *testing.T) {
+		yes, no := true, false
+		t1 := time.Date(2026, 11, 30, 3, 0, 0, 0, time.UTC)
+		t2 := t1.Add(10 * time.Minute)
+		futureRetry := t2.Add(2 * time.Hour)
+		remOld, remNew := 40.0, 75.0
+
+		prev := []quotamonitor.AccountQuota{{
+			AccountKey:    "c1",
+			Provider:      "claude",
+			Source:        "active",
+			Status:        quotamonitor.StatusStale,
+			Stale:         true,
+			Error:         "quota lookup failed",
+			ErrorKind:     "active",
+			LastSuccessAt: &t1,
+			ObservedAt:    &t1,
+			Windows:       []quotamonitor.QuotaWindow{{Name: "five-hour", RemainingPercent: &remOld}},
+		}}
+		fresh := []quotamonitor.AccountQuota{{
+			AccountKey: "c1",
+			Provider:   "claude",
+			Status:     quotamonitor.StatusKnown,
+			ObservedAt: &t2,
+			Windows:    []quotamonitor.QuotaWindow{{Name: "five-hour", RemainingPercent: &remNew}},
+		}}
+		merged := applyLastGoodWindows(fresh, prev)
+		if merged[0].Status != quotamonitor.StatusKnown || merged[0].Stale || merged[0].ErrorKind != "" || merged[0].Source != "both" {
+			t.Fatalf("fresh passive observation was clobbered by old probe error: %+v", merged[0])
+		}
+
+		// New rate limit with future NextRetryAfter must not be overwritten by old active=false.
+		prevActive := []quotamonitor.AccountQuota{{
+			AccountKey:    "c2",
+			Provider:      "claude",
+			Source:        "active",
+			Status:        quotamonitor.StatusKnown,
+			LastSuccessAt: &t1,
+			Operational:   &quotamonitor.OperationalStatus{Unavailable: &no, Status: "active"},
+			Windows:       []quotamonitor.QuotaWindow{{Name: "five-hour", RemainingPercent: &remNew}},
+		}}
+		freshLimited := []quotamonitor.AccountQuota{{
+			AccountKey:  "c2",
+			Provider:    "claude",
+			Status:      quotamonitor.StatusUnknown,
+			Operational: &quotamonitor.OperationalStatus{Unavailable: &yes, Status: "limited", NextRetryAfter: &futureRetry},
+		}}
+		mergedLimited := applyLastGoodWindows(freshLimited, prevActive)
+		if mergedLimited[0].Operational.Unavailable == nil || !*mergedLimited[0].Operational.Unavailable || mergedLimited[0].Operational.Status != "limited" {
+			t.Fatalf("new future limited state was falsely cleared: %+v", mergedLimited[0].Operational)
+		}
+	})
+
+	t.Run("disabled status string is respected consistently in probeEligible and classifyAccountTier", func(t *testing.T) {
+		acc := quotamonitor.AccountQuota{
+			AccountKey:  "d1",
+			AuthIndex:   "1",
+			Provider:    "claude",
+			Operational: &quotamonitor.OperationalStatus{Status: "disabled"},
+		}
+		if probeEligible(acc) {
+			t.Fatal("account with Operational.Status=disabled must not be probeEligible")
+		}
+		if tier := classifyAccountTier(acc, true); tier != tierDisabled {
+			t.Fatalf("classifyAccountTier = %v, want tierDisabled", tier)
+		}
+	})
+
+	t.Run("dedupeAccountsByKey and orderAccounts consistently keep first entry", func(t *testing.T) {
+		rem1, rem2 := 90.0, 10.0
+		in := []quotamonitor.AccountQuota{
+			{AccountKey: "dup", Provider: "claude", Windows: []quotamonitor.QuotaWindow{{Name: "five-hour", RemainingPercent: &rem1}}},
+			{AccountKey: "dup", Provider: "claude", Windows: []quotamonitor.QuotaWindow{{Name: "five-hour", RemainingPercent: &rem2}}},
+		}
+		deduped := dedupeAccountsByKey(in)
+		if len(deduped) != 1 || *deduped[0].Windows[0].RemainingPercent != 90 {
+			t.Fatalf("dedupeAccountsByKey = %+v, want first entry (90%%)", deduped)
+		}
+		ordered := orderAccounts(in, []string{"dup"})
+		if len(ordered) != 1 || *ordered[0].Windows[0].RemainingPercent != 90 {
+			t.Fatalf("orderAccounts = %+v, want first entry (90%%)", ordered)
+		}
+	})
+}

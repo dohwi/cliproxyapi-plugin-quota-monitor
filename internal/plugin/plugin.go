@@ -137,7 +137,7 @@ func classifyAccountTier(a quotamonitor.AccountQuota, isCurrent bool) probeTier 
 	op := a.Operational
 
 	// Disabled accounts are probed very infrequently.
-	if op != nil && op.Disabled != nil && *op.Disabled {
+	if quotamonitor.AccountDisabled(a) {
 		return tierDisabled
 	}
 
@@ -151,8 +151,12 @@ func classifyAccountTier(a quotamonitor.AccountQuota, isCurrent bool) probeTier 
 
 	// Weekly (long-window) exhausted → slow.
 	isAG := strings.EqualFold(strings.TrimSpace(a.Provider), "antigravity")
+	isClaude := strings.EqualFold(strings.TrimSpace(a.Provider), "claude")
 	isCodex := strings.EqualFold(strings.TrimSpace(a.Provider), "codex")
 	for _, w := range a.Windows {
+		if isClaude && (isClaudeBillingWindow(w) || isClaudeModelScopedWindow(w)) {
+			continue
+		}
 		minutes := 0
 		if w.WindowMinutes != nil {
 			minutes = *w.WindowMinutes
@@ -193,6 +197,9 @@ func classifyAccountTier(a quotamonitor.AccountQuota, isCurrent bool) probeTier 
 	}
 	// Short-window exhausted.
 	for _, w := range a.Windows {
+		if isClaude && (isClaudeBillingWindow(w) || isClaudeModelScopedWindow(w)) {
+			continue
+		}
 		minutes := 0
 		if w.WindowMinutes != nil {
 			minutes = *w.WindowMinutes
@@ -266,7 +273,7 @@ func nextAccountProbeDue(a quotamonitor.AccountQuota, isCurrent bool, attemptedA
 		if resetAt == nil && w.ResetAfterSec != nil && !observedAt.IsZero() {
 			resetAt, _ = quotamonitor.ResetAtFromObservedAt(observedAt, *w.ResetAfterSec)
 		}
-		if resetAt == nil || resetAt.IsZero() {
+		if resetAt == nil || resetAt.IsZero() || attemptedAt.Sub(*resetAt) > time.Hour {
 			continue
 		}
 		resetDue := resetAt.Add(probeResetGrace)
@@ -688,10 +695,16 @@ func learnManagementKey(h map[string][]string) {
 	}
 	state.learnedKey = key
 	state.mu.Unlock()
-	configureFromEnv(cfg)
+	configureFromEnvLocked(cfg)
 }
 
 func configureFromEnv(configYAML []byte) {
+	learnMu.Lock()
+	defer learnMu.Unlock()
+	configureFromEnvLocked(configYAML)
+}
+
+func configureFromEnvLocked(configYAML []byte) {
 	rawURL, key := strings.TrimSpace(os.Getenv("QUOTA_MONITOR_MGMT_URL")), strings.TrimSpace(os.Getenv("QUOTA_MONITOR_MGMT_KEY"))
 	if rawURL == "" {
 		rawURL = authdir.ConfigScalar(configYAML, "management_url")
@@ -713,6 +726,14 @@ func configureFromEnv(configYAML []byte) {
 	previousClient := state.client
 	previousLast := state.last
 	previousLastSuccessAt := state.lastSuccessAt
+	previousSchedules := make(map[string]probeSchedule, len(state.schedules))
+	for k, v := range state.schedules {
+		previousSchedules[k] = v
+	}
+	previousProbeDue := make(map[string]time.Time, len(state.probeDue))
+	for k, v := range state.probeDue {
+		previousProbeDue[k] = v
+	}
 	state.mu.Unlock()
 
 	if done != nil {
@@ -771,13 +792,16 @@ func configureFromEnv(configYAML []byte) {
 	state.client = newClient
 	state.configured = true
 	state.reason = ""
-	// If reconfiguring to the exact same management target, retain previous accounts as stale
-	// so passive resource reads do not drop to 0 accounts during routine host reconfigure.
+	// If reconfiguring to the exact same management target, retain previous accounts
+	// and probe schedules so routine host reconfigures do not drop to 0 accounts or
+	// trigger a redundant upstream probe storm.
 	if sameTarget(previousClient, newClient) && len(previousLast) > 0 {
 		state.last = cloneAccounts(previousLast)
 		state.lastSuccessAt = previousLastSuccessAt
 		state.order = accountOrder(previousLast)
 		state.current = currentAccountSelection(previousLast)
+		state.schedules = previousSchedules
+		state.probeDue = previousProbeDue
 		state.snapshotComplete = true
 		// cachedAt remains zero to ensure next management read re-validates rather than hits cache.
 	}
@@ -1060,10 +1084,10 @@ func isAccountRoutableHealthy(a quotamonitor.AccountQuota) bool {
 	if a.AccountKey == "" {
 		return false
 	}
+	if quotamonitor.AccountDisabled(a) {
+		return false
+	}
 	if a.Operational != nil {
-		if a.Operational.Disabled != nil && *a.Operational.Disabled {
-			return false
-		}
 		if a.Operational.Unavailable != nil && *a.Operational.Unavailable {
 			return false
 		}
@@ -1085,7 +1109,7 @@ func isAccountRoutableHealthy(a quotamonitor.AccountQuota) bool {
 	isClaude := strings.EqualFold(strings.TrimSpace(a.Provider), "claude")
 	for _, w := range a.Windows {
 		name := strings.ToLower(w.Name)
-		if isClaude && isClaudeBillingWindow(w) {
+		if isClaude && (isClaudeBillingWindow(w) || isClaudeModelScopedWindow(w)) {
 			continue
 		}
 		if isAG && !strings.Contains(name, "gemini") {
@@ -1239,6 +1263,27 @@ func sanitizeAccountsWithSelection(in []quotamonitor.AccountQuota, currentByProv
 			ResetCredits:     a.ResetCredits,
 		}
 		x.Windows = append([]quotamonitor.QuotaWindow(nil), a.Windows...)
+		if a.Operational != nil && a.Operational.Unavailable != nil && *a.Operational.Unavailable {
+			opExhaust := quotamonitor.ParseOperationalQuotaExhaustion(a.Operational)
+			if opExhaust.Exhausted {
+				isAG := strings.EqualFold(strings.TrimSpace(a.Provider), "antigravity")
+				for j := range x.Windows {
+					family := ""
+					if isAG {
+						low := strings.ToLower(x.Windows[j].Name)
+						if strings.Contains(low, "claude") || strings.Contains(low, "gpt") {
+							family = "claude"
+						} else if strings.Contains(low, "gemini") {
+							family = "gemini"
+						}
+					}
+					if opExhaust.MatchesWindow(x.Windows[j], family, isAG) {
+						reached := true
+						x.Windows[j].LimitReached = &reached
+					}
+				}
+			}
+		}
 		if a.Operational != nil {
 			x.Operational = &safeOperational{
 				Disabled:    a.Operational.Disabled,
@@ -1305,7 +1350,9 @@ func orderAccounts(accounts []quotamonitor.AccountQuota, order []string) []quota
 			unkeyed = append(unkeyed, account)
 			continue
 		}
-		byKey[account.AccountKey] = account
+		if _, exists := byKey[account.AccountKey]; !exists {
+			byKey[account.AccountKey] = account
+		}
 	}
 	out := make([]quotamonitor.AccountQuota, 0, len(accounts))
 	for _, key := range order {
@@ -1457,8 +1504,13 @@ func handleManagementHandle(raw []byte) []byte {
 		result, snapshot := collectManagementSnapshot(false)
 		configured, _ := snapshot["configured"].(bool)
 		reason, _ := snapshot["reason"].(string)
+		if rawCachedAt, ok := snapshot["cached_at"].(string); ok && rawCachedAt != "" {
+			if parsedCachedAt, err := time.Parse(time.RFC3339, rawCachedAt); err == nil {
+				normalizeSnapshotWindowResetAt(result.accounts, parsedCachedAt)
+			}
+		}
 		// Management API retains its authenticated contract, including internal auth_index fields.
-		body := map[string]any{"configured": configured, "accounts": result.accounts, "stale": result.stale, "generation": result.generation, "truncated": result.truncated, "availability": availability.Compute(result.accounts), "overview": snapshot["overview"]}
+		body := map[string]any{"configured": configured, "accounts": result.accounts, "stale": result.stale, "generation": result.generation, "truncated": result.truncated, "availability": availability.Compute(result.accounts), "overview": overview.Build(result.accounts, result.stale)}
 		if reason != "" {
 			body["reason"], body["reason_code"] = reason, reasonCode(reason)
 		}
@@ -1861,7 +1913,7 @@ func runCollection(ctx context.Context, client *quotamonitor.Client, resolver *a
 		// Filtering here (not in the UI) keeps cards, counts, availability and
 		// the overview consistent, and stops unrelated auth files (e.g. other
 		// plugin providers) from consuming the collection cap.
-		result.accounts = filterQuotaProviders(result.accounts)
+		result.accounts = dedupeAccountsByKey(filterQuotaProviders(result.accounts))
 		if len(result.accounts) > maxCollectionAccounts {
 			result.accounts = result.accounts[:maxCollectionAccounts]
 			result.truncated = true
@@ -2003,10 +2055,25 @@ func filterQuotaProviders(in []quotamonitor.AccountQuota) []quotamonitor.Account
 	return out
 }
 
+func dedupeAccountsByKey(in []quotamonitor.AccountQuota) []quotamonitor.AccountQuota {
+	seen := make(map[string]struct{}, len(in))
+	out := make([]quotamonitor.AccountQuota, 0, len(in))
+	for _, a := range in {
+		if a.AccountKey != "" {
+			if _, ok := seen[a.AccountKey]; ok {
+				continue
+			}
+			seen[a.AccountKey] = struct{}{}
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
 func probeEligible(a quotamonitor.AccountQuota) bool {
 	return a.AccountKey != "" && a.AuthIndex != "" &&
 		(strings.EqualFold(a.Provider, "codex") || strings.EqualFold(a.Provider, "antigravity") || strings.EqualFold(a.Provider, "claude")) &&
-		!(a.Operational != nil && a.Operational.Disabled != nil && *a.Operational.Disabled)
+		!quotamonitor.AccountDisabled(a)
 }
 
 func probeActivePerAccount(client *quotamonitor.Client, accounts, previous []quotamonitor.AccountQuota, due map[string]time.Time, force bool) []quotamonitor.AccountQuota {
@@ -2180,48 +2247,7 @@ func probeAccountsProgressive(ctx context.Context, client *quotamonitor.Client, 
 			a.ObservedAt = clonePtr(&attempt.LastSuccess)
 			a.FetchedAt = attempt.LastSuccess
 			a.Stale, a.Error, a.ErrorKind, a.RetryAfter = false, "", "", nil
-			if a.Operational != nil {
-				hasAvailableQuota := false
-				isExhausted := false
-				isAG := strings.EqualFold(a.Provider, "antigravity")
-				isClaude := strings.EqualFold(a.Provider, "claude")
-				isCodex := strings.EqualFold(a.Provider, "codex")
-				opExhaust := quotamonitor.ParseOperationalQuotaExhaustion(a.Operational)
-				opExhaustActive := opExhaust.Exhausted &&
-					a.Operational.Unavailable != nil && *a.Operational.Unavailable &&
-					opExhaust.ResetAt != nil && opExhaust.ResetAt.After(now())
-				opFamily := ""
-				if isAG {
-					opFamily = "gemini"
-				}
-				for _, w := range a.Windows {
-					if isClaude && (isClaudeBillingWindow(w) || isClaudeModelScopedWindow(w)) {
-						continue
-					}
-					if isAG && !strings.Contains(strings.ToLower(w.Name), "gemini") {
-						continue
-					}
-					if isCodex && !quotamonitor.IsCodexAccountWindow(w) {
-						continue
-					}
-					if w.RemainingPercent != nil && *w.RemainingPercent > 0 {
-						hasAvailableQuota = true
-					}
-					if (w.LimitReached != nil && *w.LimitReached) ||
-						(w.Allowed != nil && !*w.Allowed) ||
-						(w.UsedPercent != nil && *w.UsedPercent >= 100) ||
-						(w.RemainingPercent != nil && *w.RemainingPercent <= 0) ||
-						(opExhaustActive && opExhaust.MatchesWindow(w, opFamily, isAG)) {
-						isExhausted = true
-					}
-				}
-				if hasAvailableQuota && !isExhausted {
-					f := false
-					a.Operational.Unavailable = &f
-					a.Operational.Status = "active"
-					a.Operational.NextRetryAfter = nil
-				}
-			}
+			reconcileOperationalAfterProbe(a, now())
 		} else {
 			a.ErrorKind = "active"
 			var ae *quotamonitor.APICallError
@@ -2302,6 +2328,57 @@ func probeActive(client *quotamonitor.Client, accounts []quotamonitor.AccountQuo
 	return probeActivePerAccount(client, accounts, previous, nil, true)
 }
 
+// reconcileOperationalAfterProbe clears stale post-reset CLIProxyAPI
+// unavailable/limited flags when an active probe confirms available quota and
+// no active exhaustion remains. Auth/permission errors, disabled accounts, and
+// active 429 quota exhaustions (including sub-percent dust windows) are never
+// cleared prematurely.
+func reconcileOperationalAfterProbe(a *quotamonitor.AccountQuota, nowTime time.Time) {
+	if a == nil || a.Operational == nil || quotamonitor.AccountDisabled(*a) || quotamonitor.IsOperationalAuthError(a.Operational) {
+		return
+	}
+	hasAvailableQuota := false
+	isExhausted := false
+	isAG := strings.EqualFold(a.Provider, "antigravity")
+	isClaude := strings.EqualFold(a.Provider, "claude")
+	isCodex := strings.EqualFold(a.Provider, "codex")
+	opExhaust := quotamonitor.ParseOperationalQuotaExhaustion(a.Operational)
+	opExhaustActive := opExhaust.Exhausted &&
+		a.Operational.Unavailable != nil && *a.Operational.Unavailable &&
+		(opExhaust.ResetAt == nil || opExhaust.ResetAt.After(nowTime))
+	opFamily := ""
+	if isAG {
+		opFamily = "gemini"
+	}
+	for _, w := range a.Windows {
+		if isClaude && (isClaudeBillingWindow(w) || isClaudeModelScopedWindow(w)) {
+			continue
+		}
+		if isAG && !strings.Contains(strings.ToLower(w.Name), "gemini") {
+			continue
+		}
+		if isCodex && !quotamonitor.IsCodexAccountWindow(w) {
+			continue
+		}
+		if w.RemainingPercent != nil && *w.RemainingPercent > 0 {
+			hasAvailableQuota = true
+		}
+		if (w.LimitReached != nil && *w.LimitReached) ||
+			(w.Allowed != nil && !*w.Allowed) ||
+			(w.UsedPercent != nil && *w.UsedPercent >= 100) ||
+			(w.RemainingPercent != nil && *w.RemainingPercent <= 0) ||
+			(opExhaustActive && opExhaust.MatchesWindow(w, opFamily, isAG)) {
+			isExhausted = true
+		}
+	}
+	if hasAvailableQuota && !isExhausted {
+		f := false
+		a.Operational.Unavailable = &f
+		a.Operational.Status = "active"
+		a.Operational.NextRetryAfter = nil
+	}
+}
+
 // applyLastGoodWindows merges passive observations without rolling back a newer
 // confirmed active observation. Auth-file identity, disabled state and usage
 // metadata remain fresh; quota values retain their original observation time.
@@ -2335,6 +2412,7 @@ func applyLastGoodWindows(accounts, previous []quotamonitor.AccountQuota) []quot
 					return mergeWindowFieldsByKey(previous, fresh, claudeMergeKey)
 				}
 			}
+			hadFreshPassiveWindows := len(a.Windows) > 0
 			if retainActive {
 				// Fill missing fields, but never replace a confirmed value with an
 				// older passive signal merely because auth-files was fetched later.
@@ -2361,12 +2439,13 @@ func applyLastGoodWindows(accounts, previous []quotamonitor.AccountQuota) []quot
 				if p.Credits != nil {
 					a.Credits = cloneStringMap(p.Credits)
 				}
-				// Only undo the host's old quota-availability state. New disabled
-				// or error/auth state and operational usage counters are authoritative.
+				// Only undo the host's old quota-availability state. New disabled,
+				// new future retry deadlines, or non-quota error/auth state are authoritative.
 				if op, old := a.Operational, p.Operational; op != nil && old != nil &&
 					old.Unavailable != nil && !*old.Unavailable && old.Status == "active" &&
-					(op.Disabled == nil || !*op.Disabled) &&
-					(op.LastRefresh == nil || !op.LastRefresh.After(*p.LastSuccessAt)) {
+					!quotamonitor.AccountDisabled(*a) &&
+					(op.LastRefresh == nil || !op.LastRefresh.After(*p.LastSuccessAt)) &&
+					(op.NextRetryAfter == nil || !op.NextRetryAfter.After(*p.LastSuccessAt)) {
 					statusLow := strings.ToLower(strings.TrimSpace(op.Status))
 					opExhaust := quotamonitor.ParseOperationalQuotaExhaustion(op)
 					isOldQuotaError := statusLow == "error" && opExhaust.Exhausted &&
@@ -2380,11 +2459,17 @@ func applyLastGoodWindows(accounts, previous []quotamonitor.AccountQuota) []quot
 			} else {
 				a.Windows = mergeFields(p.Windows, a.Windows)
 			}
-			if len(a.Windows) == 0 || retainActive || (!confirmed && (p.Source == "active" || p.Source == "both")) || p.Stale || p.ErrorKind != "" {
+			freshPassiveValid := !retainActive && hadFreshPassiveWindows &&
+				a.Status == quotamonitor.StatusKnown && !a.Stale &&
+				a.ObservedAt != nil && (p.LastSuccessAt == nil || a.ObservedAt.After(*p.LastSuccessAt))
+			if !freshPassiveValid && (len(a.Windows) == 0 || retainActive || !hadFreshPassiveWindows || (!confirmed && (p.Source == "active" || p.Source == "both")) || p.Stale || p.ErrorKind != "") {
 				a.Status, a.Stale, a.Error, a.ErrorKind = p.Status, p.Stale, p.Error, p.ErrorKind
 				a.Source, a.LastSuccessAt, a.ObservedAt = p.Source, p.LastSuccessAt, p.ObservedAt
 				a.RetryAfter, a.ActiveLimit = p.RetryAfter, p.ActiveLimit
 			} else {
+				if a.Source == "" && p.Source != "" {
+					a.Source = "both"
+				}
 				if a.ObservedAt == nil {
 					a.ObservedAt = clonePtr(p.ObservedAt)
 				}
