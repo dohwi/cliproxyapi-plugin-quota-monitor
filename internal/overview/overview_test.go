@@ -221,3 +221,31 @@ func TestBuildClampsOperational429DustToZero(t *testing.T) {
 		t.Fatalf("antigravity claude overview = %+v, want unaffected 100%%", got[4])
 	}
 }
+
+func TestBuildExcludesUnsupportedAntigravityTrialFromClaudeOverview(t *testing.T) {
+	accounts := []quotamonitor.AccountQuota{
+		{
+			Provider: "antigravity", PlanType: "ultra",
+			Models: []string{"gemini-4-neon", "claude-opus-5-5-high"},
+			Windows: []quotamonitor.QuotaWindow{
+				{Name: "Gemini Models / Five Hour Limit Remaining", RemainingPercent: summaryTestPercent(90)},
+				{Name: "Claude and GPT models / Five Hour Limit Remaining", RemainingPercent: summaryTestPercent(80)},
+			},
+		},
+		{
+			Provider: "antigravity", PlanType: "pro",
+			Models: []string{"gemini-4-neon", "gemini-4-hydrogen"},
+			Windows: []quotamonitor.QuotaWindow{
+				{Name: "Gemini Models / Five Hour Limit Remaining", RemainingPercent: summaryTestPercent(50)},
+				{Name: "Claude and GPT models / Five Hour Limit Remaining", RemainingPercent: summaryTestPercent(100)},
+			},
+		},
+	}
+	got := Build(accounts, false)
+	if got[3].AccountCount != 2 || got[3].RemainingPercent == nil || *got[3].RemainingPercent != 50 {
+		t.Fatalf("antigravity gemini overview = %+v, want 2 accounts min 50%%", got[3])
+	}
+	if got[4].AccountCount != 1 || got[4].RemainingPercent == nil || *got[4].RemainingPercent != 80 {
+		t.Fatalf("antigravity claude overview = %+v, want only paid account (count=1, 80%%)", got[4])
+	}
+}

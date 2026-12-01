@@ -306,6 +306,9 @@ func antigravityAvailability(a quotamonitor.AccountQuota, family *regexp.Regexp)
 	if accountIsDisabled(a) {
 		return availabilitySample{}, false
 	}
+	if family == antigravityClaudePattern && !quotamonitor.AntigravitySupportsClaude(a) {
+		return availabilitySample{}, false
+	}
 	var short, weekly *quotamonitor.QuotaWindow
 	minShort, minWeekly := 101.0, 101.0
 	for i := range a.Windows {
@@ -656,8 +659,8 @@ func poolTierTag(provName string, accounts []quotamonitor.AccountQuota, isLitePo
 	for _, a := range accounts {
 		plan := quotamonitor.NormalizePlanType(a.Provider, a.PlanType)
 		meta := tierInfo(provName, plan)
-		isLiteAccount := isLitePool || (provName == "antigravity" && quotamonitor.NormalizeAntigravityTier(a.ModelTier) == quotamonitor.AntigravityTierLite)
-		if isLiteAccount && plan == "pro" {
+		isTrialPro := isLitePool || (provName == "antigravity" && (quotamonitor.NormalizeAntigravityTier(a.ModelTier) == quotamonitor.AntigravityTierLite || !quotamonitor.AntigravitySupportsClaude(a)))
+		if isTrialPro && plan == "pro" {
 			meta.label = "AI Pro Trial"
 		}
 		if meta.label == "" {
@@ -794,7 +797,7 @@ func Compute(accounts []quotamonitor.AccountQuota) []Entry {
 		if !agSplit {
 			families = append(families,
 				family{key: "antigravity_gemini", label: "AGY · Gemini", short: "AG", provName: "antigravity", isLitePool: agPools[0].isLite, modelCount: agPools[0].exactModelCount, poolAccounts: agPools[0].accounts, value: func(a quotamonitor.AccountQuota) (availabilitySample, bool) { return antigravityAvailability(a, antigravityGeminiPattern) }},
-				family{key: "antigravity_claude", label: "AGY · Claude/GPT", short: "AG", provName: "antigravity", isLitePool: agPools[0].isLite, modelCount: agPools[0].exactModelCount, poolAccounts: agPools[0].accounts, value: func(a quotamonitor.AccountQuota) (availabilitySample, bool) { return antigravityAvailability(a, antigravityClaudePattern) }},
+				family{key: "antigravity_claude", label: "AGY · Claude", short: "AG", provName: "antigravity", isLitePool: agPools[0].isLite, modelCount: agPools[0].exactModelCount, poolAccounts: agPools[0].accounts, value: func(a quotamonitor.AccountQuota) (availabilitySample, bool) { return antigravityAvailability(a, antigravityClaudePattern) }},
 			)
 		} else {
 			liteCount := 0
@@ -816,20 +819,20 @@ func Compute(accounts []quotamonitor.AccountQuota) []Entry {
 					}
 					if (disambiguated[i] || isLite) && tags[i] != "" {
 						gemLabel = "AGY (" + tags[i] + ") · Gemini"
-						claudeLabel = "AGY (" + tags[i] + ") · Claude/GPT"
+						claudeLabel = "AGY (" + tags[i] + ") · Claude"
 						labelLocked = true
 					} else {
-						gemLabel, claudeLabel = "AGY · Gemini", "AGY · Claude/GPT"
+						gemLabel, claudeLabel = "AGY · Gemini", "AGY · Claude"
 					}
 				} else if isLite && !liteKeyUsed && (liteCount == 1 || i == len(agPools)-1) {
 					liteKeyUsed = true
 					gemKey, claudeKey, shortCode = "antigravity_lite_gemini", "antigravity_lite_claude", "AGT"
 					if disambiguated[i] && tags[i] != "" {
 						gemLabel = "AGY (" + tags[i] + ") · Gemini"
-						claudeLabel = "AGY (" + tags[i] + ") · Claude/GPT"
+						claudeLabel = "AGY (" + tags[i] + ") · Claude"
 						labelLocked = true
 					} else {
-						gemLabel, claudeLabel = "AGY (Trial/Free) · Gemini", "AGY (Trial/Free) · Claude/GPT"
+						gemLabel, claudeLabel = "AGY (Trial/Free) · Gemini", "AGY (Trial/Free) · Claude"
 					}
 				} else {
 					suffix := poolHashSuffix(p.sig)
@@ -840,7 +843,7 @@ func Compute(accounts []quotamonitor.AccountQuota) []Entry {
 						shortCode = "AGT"
 					}
 					gemLabel = "AGY (" + tags[i] + ") · Gemini"
-					claudeLabel = "AGY (" + tags[i] + ") · Claude/GPT"
+					claudeLabel = "AGY (" + tags[i] + ") · Claude"
 					labelLocked = true
 				}
 				poolAccs := p.accounts
@@ -891,8 +894,8 @@ func Compute(accounts []quotamonitor.AccountQuota) []Entry {
 			a, s := rs.account, rs.sample
 			plan := quotamonitor.NormalizePlanType(a.Provider, a.PlanType)
 			meta := tierInfo(a.Provider, plan)
-			isLiteAccount := isLitePool || (f.provName == "antigravity" && quotamonitor.NormalizeAntigravityTier(a.ModelTier) == quotamonitor.AntigravityTierLite)
-			if isLiteAccount && plan == "pro" {
+			isTrialPro := isLitePool || (f.provName == "antigravity" && (quotamonitor.NormalizeAntigravityTier(a.ModelTier) == quotamonitor.AntigravityTierLite || !quotamonitor.AntigravitySupportsClaude(a)))
+			if isTrialPro && plan == "pro" {
 				meta.label = "AI Pro Trial"
 			}
 			hasShort := s.hasShort || (s.unusable && poolHasShort)
@@ -984,7 +987,7 @@ func Compute(accounts []quotamonitor.AccountQuota) []Entry {
 				if !f.labelLocked && strings.HasPrefix(f.key, "antigravity_lite_") && len(tiers) == 1 && tiers[0].Label != "" && tiers[0].Label != "Other" {
 					suffix := "Gemini"
 					if strings.HasSuffix(f.key, "_claude") {
-						suffix = "Claude/GPT"
+						suffix = "Claude"
 					}
 					entry.Label = "AGY (" + tiers[0].Label + ") · " + suffix
 				}

@@ -211,11 +211,11 @@ var I18N = {
     'legend.warn': '10–29% 주의',
     'legend.low': '10% 미만 부족',
     'fleet.antigravity_gemini': '안티그래비티 · Gemini',
-    'fleet.antigravity_claude': '안티그래비티 · Claude/GPT',
+    'fleet.antigravity_claude': '안티그래비티 · Claude',
     'fleet.antigravity_4_gemini': 'AGY (4) · Gemini',
-    'fleet.antigravity_4_claude': 'AGY (4) · Claude/GPT',
+    'fleet.antigravity_4_claude': 'AGY (4) · Claude',
     'fleet.antigravity_3_8_gemini': 'AGY (3.8) · Gemini',
-    'fleet.antigravity_3_8_claude': 'AGY (3.8) · Claude/GPT',
+    'fleet.antigravity_3_8_claude': 'AGY (3.8) · Claude',
     'fleet.count': '{n}개 계정',
     'fleet.chipCount': '{n}개',
     'fleet.short': '5시간',
@@ -377,11 +377,11 @@ var I18N = {
     'legend.warn': '10–29% low',
     'legend.low': 'Under 10% critical',
     'fleet.antigravity_gemini': 'Antigravity \u00b7 Gemini',
-    'fleet.antigravity_claude': 'Antigravity \u00b7 Claude/GPT',
+    'fleet.antigravity_claude': 'Antigravity \u00b7 Claude',
     'fleet.antigravity_4_gemini': 'AGY (4) \u00b7 Gemini',
-    'fleet.antigravity_4_claude': 'AGY (4) \u00b7 Claude/GPT',
+    'fleet.antigravity_4_claude': 'AGY (4) \u00b7 Claude',
     'fleet.antigravity_3_8_gemini': 'AGY (3.8) \u00b7 Gemini',
-    'fleet.antigravity_3_8_claude': 'AGY (3.8) \u00b7 Claude/GPT',
+    'fleet.antigravity_3_8_claude': 'AGY (3.8) \u00b7 Claude',
     'fleet.count': '{n} accounts',
     'fleet.count.one': '{n} account',
     'fleet.chipCount': '{n}',
@@ -545,11 +545,11 @@ var I18N = {
     'legend.warn': '偏低（10–29%）',
     'legend.low': '告急（低于 10%）',
     'fleet.antigravity_gemini': 'Antigravity \u00b7 Gemini',
-    'fleet.antigravity_claude': 'Antigravity \u00b7 Claude/GPT',
+    'fleet.antigravity_claude': 'Antigravity \u00b7 Claude',
     'fleet.antigravity_4_gemini': 'AGY (4) \u00b7 Gemini',
-    'fleet.antigravity_4_claude': 'AGY (4) \u00b7 Claude/GPT',
+    'fleet.antigravity_4_claude': 'AGY (4) \u00b7 Claude',
     'fleet.antigravity_3_8_gemini': 'AGY (3.8) \u00b7 Gemini',
-    'fleet.antigravity_3_8_claude': 'AGY (3.8) \u00b7 Claude/GPT',
+    'fleet.antigravity_3_8_claude': 'AGY (3.8) \u00b7 Claude',
     'fleet.count': '{n}个账号',
     'fleet.count.one': '{n}个账号',
     'fleet.chipCount': '{n}个',
@@ -2271,7 +2271,7 @@ function renderFleetAvailability(entries) {
   var el = document.getElementById('fleetAvailability');
   if (!el) return;
   var list = Array.isArray(entries) ? entries : [];
-  // Each Antigravity pool collapses its Gemini and Claude/GPT families into one chip.
+  // Each Antigravity pool collapses its Gemini and Claude families into one chip.
   var agyGroupByKey = {
     antigravity_gemini: 'agy_full',
     antigravity_claude: 'agy_full',
@@ -2283,7 +2283,7 @@ function renderFleetAvailability(entries) {
     antigravity_3_8_claude: 'AGY (3.8)'
   };
   var agyFamilyName = function(key) {
-    return String(key || '').indexOf('_claude') !== -1 ? 'Claude/GPT' : 'Gemini';
+    return String(key || '').indexOf('_claude') !== -1 ? 'Claude' : 'Gemini';
   };
   var chips = [];
   var agyChips = {};
@@ -2688,20 +2688,21 @@ function renderAGFamilySection(family, windows) {
       context = '<div class="ag-family-lock-context" role="group" aria-label="'+esc(shortAria)+'">'+esc(t('q.fiveLeft'))+' <strong>'+esc(shortValue)+'</strong><span aria-hidden="true"> · </span><span class="quota-reset-primary">'+esc(shortCountdown)+'</span></div>';
     }
     var padlockSvg = '<svg class="ag-lock-padlock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg>';
-    // The card header already says "antigravity": repeat the family only for the Claude/GPT section, never the provider name.
-    var lockFamily = family === 'claude' ? '<span class="ag-lock-family">'+icon+'<span>Claude / GPT</span></span>' : '';
+    // The card header already says "antigravity": repeat the family only for the Claude section, never the provider name.
+    var lockFamily = family === 'claude' ? '<span class="ag-lock-family">'+icon+'<span>Claude</span></span>' : '';
     var lockTitle = padlockSvg+'<span class="ag-lock-limit">'+esc(limitName)+'</span>'+lockFamily;
     return '<section class="ag-family-section is-locked" aria-label="'+esc(sectionAria)+'"><div class="ag-family-lock" role="status" aria-label="'+esc(lockAria)+'">'
       +'<div class="ag-family-lock-title">'+lockTitle+'</div><div class="ag-family-lock-time '+roleClass+'">'+esc(timeText)+'</div>'+context+'</div></section>';
   }
   return '<section class="ag-family-section" aria-label="'+esc(sectionAria)+'">'
-    +'<div class="ag-family-head" title="'+esc(familyLabel)+'">'+icon+'<span class="ag-family-name">'+esc(family === 'claude' ? 'Claude / GPT' : 'Gemini')+'</span></div>'
+    +'<div class="ag-family-head" title="'+esc(familyLabel)+'">'+icon+'<span class="ag-family-name">'+esc(family === 'claude' ? 'Claude' : 'Gemini')+'</span></div>'
     +'<div class="ag-family-limits">'+renderAGLimitItem(t('q.fiveHour'),shortWin)+renderAGLimitItem(t('q.weekly'),longWin)+'</div>'
     +'</section>';
 }
 
-function renderAntigravityQuota(windows) {
-  return '<div class="quota-group"><div class="ag-family-stack">'+renderAGFamilySection('gemini',windows)+renderAGFamilySection('claude',windows)+'</div></div>';
+function renderAntigravityQuota(windows, acc) {
+  var hideClaude = !!(acc && acc.claude_supported === false);
+  return '<div class="quota-group"><div class="ag-family-stack">'+renderAGFamilySection('gemini',windows)+(hideClaude ? '' : renderAGFamilySection('claude',windows))+'</div></div>';
 }
 
 function renderQuotaPercentages(group, provider, accountStatus) {
@@ -2736,9 +2737,9 @@ function renderQuotaPercentages(group, provider, accountStatus) {
   return html+'</div></section>';
 }
 
-function renderQuotaGroups(windows, provider, status) {
+function renderQuotaGroups(windows, provider, status, acc) {
   var providerKey = getProviderKey(provider);
-  if (providerKey === 'antigravity') return '<div class="quota-groups provider-antigravity">'+renderAntigravityQuota(windows)+'</div>';
+  if (providerKey === 'antigravity') return '<div class="quota-groups provider-antigravity">'+renderAntigravityQuota(windows, acc)+'</div>';
   var groups = groupQuotaWindows(windows, provider);
   var html = '<div class="quota-groups provider-'+esc(providerKey)+'">';
   groups.forEach(function(g) { html += renderQuotaPercentages(g, provider, status); });
@@ -2871,15 +2872,15 @@ function renderAccounts(accounts) {
     var metaLeft = document.createElement('span');
     metaLeft.className = 'card-meta-left';
     var provEl = document.createElement('span');
-    var isAgSecondary = pKey === 'antigravity' && (planType === 'free' || modelTier === 'lite');
+    var isAgSecondary = pKey === 'antigravity' && (planType === 'free' || modelTier === 'lite' || (planType === 'pro' && acc.claude_supported === false));
     var provBadgeClass = pKey === 'antigravity' ? ('badge-provider-antigravity' + (isAgSecondary ? ' badge-provider-antigravity-38' : '')) : (pKey === 'codex' ? 'badge-provider-codex' : (pKey === 'claude' ? 'badge-provider-claude' : 'badge-provider-default'));
     provEl.className = 'badge-provider ' + provBadgeClass;
     var provBaseLabel = (pKey === 'antigravity' && planType) ? formatProviderLabel(acc.provider) : accountProviderUnit(acc);
     var planDisplay = formatPlanLabel(pKey, planType);
-    if (pKey === 'antigravity' && modelTier === 'lite') {
+    if (pKey === 'antigravity' && (modelTier === 'lite' || acc.claude_supported === false)) {
       if (planType === 'pro') {
         planDisplay = 'AI Pro Trial';
-      } else if (!planDisplay) {
+      } else if (modelTier === 'lite' && !planDisplay) {
         planDisplay = 'Trial/Free';
       }
     }
@@ -2962,7 +2963,7 @@ function renderAccounts(accounts) {
       }
     } else if (windows.length > 0 && (canon.key !== 'error' || hasMeasuredWindow)) {
       var quotaEl = document.createElement('div');
-      quotaEl.innerHTML = renderQuotaGroups(windows, acc.provider, canon);
+      quotaEl.innerHTML = renderQuotaGroups(windows, acc.provider, canon, acc);
       if (quotaEl.firstChild) {
         while (quotaEl.firstChild) quotaBody.appendChild(quotaEl.firstChild);
       } else {

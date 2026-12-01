@@ -3206,12 +3206,116 @@ func NormalizeAntigravityTier(raw string) string {
 	}
 }
 
+var (
+	antigravityClaudeVersionPattern = regexp.MustCompile(`^(?:gemini-)?claude-(?:opus|sonnet|haiku|[a-z]+)-(\d+)(?:[.-](\d+))?(?:$|[^0-9])`)
+	antigravity3PWordPattern        = regexp.MustCompile(`\b3p\b`)
+)
+
+// isAntigravityClaudeModel reports whether a normalized model basename is a
+// currently supported third-party Claude model on Antigravity (Claude 5.5+).
+// Retired third-party models (Claude 3.x/4.x including 4.5/4.6, GPT-OSS-120B)
+// return false so stale cached model lists on trial/free accounts never
+// fabricate Claude availability.
+func isAntigravityClaudeModel(base string) bool {
+	if base == "" {
+		return false
+	}
+	m := antigravityClaudeVersionPattern.FindStringSubmatch(base)
+	if len(m) < 2 {
+		return false
+	}
+	major, err := strconv.Atoi(m[1])
+	if err != nil {
+		return false
+	}
+	if major > 5 {
+		return true
+	}
+	if major < 5 {
+		return false
+	}
+	if m[2] == "" {
+		return false
+	}
+	minor, err := strconv.Atoi(m[2])
+	return err == nil && minor >= 5
+}
+
+// AntigravityHasClaudeModels reports whether modelIDs contain at least one
+// currently supported Antigravity third-party Claude model.
+func AntigravityHasClaudeModels(modelIDs []string) bool {
+	for _, id := range NormalizeModelList(modelIDs) {
+		if isAntigravityClaudeModel(id) {
+			return true
+		}
+	}
+	return false
+}
+
+// AntigravitySupportsClaude reports whether an Antigravity account can serve
+// third-party Claude models. When the account's registered model catalog is
+// known, it is authoritative; when models have not been fetched yet, Free and
+// Lite accounts are treated as Gemini-only while paid/unknown accounts fall
+// back to their reported quota windows.
+func AntigravitySupportsClaude(a AccountQuota) bool {
+	if !strings.EqualFold(strings.TrimSpace(a.Provider), "antigravity") {
+		return false
+	}
+	if norm := NormalizeModelList(a.Models); len(norm) > 0 {
+		return AntigravityHasClaudeModels(norm)
+	}
+	if NormalizeAntigravityPlanType(a.PlanType) == "free" {
+		return false
+	}
+	if NormalizeAntigravityTier(a.ModelTier) == AntigravityTierLite {
+		return false
+	}
+	return true
+}
+
+// IsAntigravityClaudeWindow reports whether a quota window belongs to the
+// Antigravity third-party Claude bucket (matching legacy upstream "Claude and
+// GPT models" bucket names as well).
+func IsAntigravityClaudeWindow(w QuotaWindow) bool {
+	low := strings.ToLower(strings.TrimSpace(w.Name + " " + w.LimitName))
+	if low == "" {
+		return false
+	}
+	return strings.Contains(low, "claude") ||
+		strings.Contains(low, "gpt") ||
+		antigravity3PWordPattern.MatchString(low) ||
+		strings.Contains(low, "third-party") ||
+		strings.Contains(low, "third_party") ||
+		strings.Contains(low, "third party") ||
+		strings.Contains(low, "anthropic")
+}
+
+// FilterAntigravityUnsupportedWindows returns a copy of wins with third-party
+// Claude windows stripped when an Antigravity account does not support Claude.
+func FilterAntigravityUnsupportedWindows(a AccountQuota, wins []QuotaWindow) []QuotaWindow {
+	if len(wins) == 0 {
+		return nil
+	}
+	if !strings.EqualFold(strings.TrimSpace(a.Provider), "antigravity") || AntigravitySupportsClaude(a) {
+		return append([]QuotaWindow(nil), wins...)
+	}
+	out := make([]QuotaWindow, 0, len(wins))
+	for _, w := range wins {
+		if IsAntigravityClaudeWindow(w) {
+			continue
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
 // isAntigravityFrontierModel reports whether a normalized model basename
-// belongs to the paid frontier pool. gemini-4-hydrogen is granted to all
-// Antigravity tiers (including trial and free) and therefore does not
-// distinguish the Full pool from the Lite pool.
+// belongs to the frontier pool. gemini-4-hydrogen is granted to all
+// Antigravity tiers (including trial and free) and gemini-4-argon is retired,
+// so neither distinguishes the Full pool from the Lite pool.
 func isAntigravityFrontierModel(base string) bool {
-	if base == "gemini-4-hydrogen" || strings.HasPrefix(base, "gemini-4-hydrogen-") {
+	if base == "gemini-4-hydrogen" || strings.HasPrefix(base, "gemini-4-hydrogen-") ||
+		base == "gemini-4-argon" || strings.HasPrefix(base, "gemini-4-argon-") {
 		return false
 	}
 	if base == "gemini-4" || strings.HasPrefix(base, "gemini-4-") || strings.HasPrefix(base, "gemini-4.") {

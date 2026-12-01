@@ -54,6 +54,9 @@ func Build(accounts []quotamonitor.AccountQuota, snapshotStale bool) []Summary {
 			if overviewProvider(account.Provider) != spec[0] || overviewDisabled(account) {
 				continue
 			}
+			if spec[0] == "antigravity" && spec[1] == "claude" && !quotamonitor.AntigravitySupportsClaude(account) {
+				continue
+			}
 			stale := snapshotStale || account.Stale || account.Status == quotamonitor.StatusStale
 			limits := map[string]quotaRemainingSummary{}
 			var worst quotaRemainingSummary

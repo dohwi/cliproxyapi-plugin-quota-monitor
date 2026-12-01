@@ -895,10 +895,11 @@ type safeAccount struct {
 	// Endpoint is "direct", "unknown", or a sanitized single-label proxy
 	// hostname (e.g. a Docker service name such as "warp1"). URLs, ports,
 	// credentials, IPs and dotted/FQDN hosts are never included.
-	Endpoint   quotamonitor.EndpointKind `json:"endpoint"`
-	PlanType   string                    `json:"plan_type,omitempty"`
-	ModelTier  string                    `json:"model_tier,omitempty"`
-	ModelCount int                       `json:"model_count,omitempty"`
+	Endpoint        quotamonitor.EndpointKind `json:"endpoint"`
+	PlanType        string                    `json:"plan_type,omitempty"`
+	ModelTier       string                    `json:"model_tier,omitempty"`
+	ModelCount      int                       `json:"model_count,omitempty"`
+	ClaudeSupported *bool                     `json:"claude_supported,omitempty"`
 	// CurrentAccount marks the single most-recently-used account per provider
 	// unit (with Antigravity split by model_tier) based on the latest audited
 	// token usage within currentAccountWindow.
@@ -1270,7 +1271,11 @@ func sanitizeAccountsWithSelection(in []quotamonitor.AccountQuota, currentByProv
 			APICredits:       a.APICredits,
 			ResetCredits:     a.ResetCredits,
 		}
-		x.Windows = append([]quotamonitor.QuotaWindow(nil), a.Windows...)
+		if strings.EqualFold(strings.TrimSpace(a.Provider), "antigravity") && !quotamonitor.AntigravitySupportsClaude(a) {
+			supported := false
+			x.ClaudeSupported = &supported
+		}
+		x.Windows = quotamonitor.FilterAntigravityUnsupportedWindows(a, a.Windows)
 		if a.Operational != nil && a.Operational.Unavailable != nil && *a.Operational.Unavailable {
 			opExhaust := quotamonitor.ParseOperationalQuotaExhaustion(a.Operational)
 			if opExhaust.Exhausted {
@@ -1316,7 +1321,9 @@ func sanitizeAccountsWithSelection(in []quotamonitor.AccountQuota, currentByProv
 				choice, ok = c, true
 			} else if baseProv == "antigravity" {
 				if tier := quotamonitor.NormalizeAntigravityTier(a.ModelTier); tier != "" {
-					if c, found := currentByProv[baseProv+":"+tier]; found && c.accountKey == a.AccountKey {
+					if c, found := currentByProv[baseProv+":ag:"+tier]; found && c.accountKey == a.AccountKey {
+						choice, ok = c, true
+					} else if c, found := currentByProv[baseProv+":"+tier]; found && c.accountKey == a.AccountKey {
 						choice, ok = c, true
 					}
 				}

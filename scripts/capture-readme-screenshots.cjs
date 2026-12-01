@@ -37,7 +37,7 @@ const availability = [
   { key: 'claude', label: 'Claude', remaining_percent: 85, accounts: 1 },
   { key: 'codex', label: 'GPT', remaining_percent: 61, accounts: 6 },
   { key: 'antigravity_gemini', label: '안티그래비티 · Gemini', remaining_percent: 100, accounts: 1 },
-  { key: 'antigravity_claude', label: '안티그래비티 · Claude/GPT', remaining_percent: 9, accounts: 1 },
+  { key: 'antigravity_claude', label: '안티그래비티 · Claude', remaining_percent: 9, accounts: 1 },
 ];
 
 async function capture(browser, lang, kind) {

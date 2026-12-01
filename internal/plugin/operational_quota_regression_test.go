@@ -57,8 +57,9 @@ func TestAntigravitySubPercentResidual429StaysUnavailableAndCountsInAvailability
 		AccountKey: "ag-dust",
 		AuthIndex:  "1",
 		Provider:   "antigravity",
-		PlanType:   "pro",
-		ModelTier:  "lite",
+		PlanType:   "ultra",
+		ModelTier:  "full",
+		Models:     []string{"gemini-4-neon", "gemini-4-hydrogen", "claude-opus-5-5-high"},
 		Operational: &quotamonitor.OperationalStatus{
 			Status:         "error",
 			StatusMessage:  statusMsg,

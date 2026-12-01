@@ -124,10 +124,10 @@ func TestAntigravityModelTierDemoteGuard(t *testing.T) {
 			_, _ = w.Write([]byte(`{"files":[{"name":"ag-ultra.json","provider":"antigravity","auth_index":"1","account":"ultra@example.com"}]}`))
 		case "/management/auth-files/models":
 			if omitGemini4.Load() {
-				_, _ = w.Write([]byte(`{"models":[{"id":"gemini-3.8-flash"},{"id":"gemini-claude-opus-4.6"}]}`))
+				_, _ = w.Write([]byte(`{"models":[{"id":"gemini-4-hydrogen"},{"id":"gemini-claude-opus-4.6"}]}`))
 				return
 			}
-			_, _ = w.Write([]byte(`{"models":[{"id":"gemini-3.8-flash"},{"id":"gemini-4-argon"}]}`))
+			_, _ = w.Write([]byte(`{"models":[{"id":"gemini-4-hydrogen"},{"id":"gemini-4-neon"}]}`))
 		case "/management/api-call":
 			_, _ = w.Write([]byte(`{"status_code":200,"body":"{\"groups\":[{\"displayName\":\"Gemini Models\",\"buckets\":[{\"displayName\":\"Five Hour Limit Remaining\",\"bucketId\":\"gemini-5h\",\"window\":\"5h\",\"remainingFraction\":0.95}]}]}"}`))
 		default:
@@ -363,9 +363,9 @@ func TestAntigravityStartupEmptyModelsRecoversBeforeQuotaDue(t *testing.T) {
 			}
 			switch r.URL.Query().Get("name") {
 			case "ag-ultra.json":
-				_, _ = w.Write([]byte(`{"models":[{"id":"gemini-4-argon-high"},{"id":"gemini-4-carbon-high"},{"id":"claude-opus-5-5-high"}]}`))
+				_, _ = w.Write([]byte(`{"models":[{"id":"gemini-4-neon-xhigh"},{"id":"gemini-4-carbon-high"},{"id":"claude-opus-5-5-high"}]}`))
 			case "ag-pro.json":
-				_, _ = w.Write([]byte(`{"models":[{"id":"gemini-3.8-flash-high"},{"id":"gemini-4-hydrogen-xhigh"}]}`))
+				_, _ = w.Write([]byte(`{"models":[{"id":"gemini-3.1-flash-image"},{"id":"gemini-4-hydrogen-xhigh"}]}`))
 			default:
 				t.Errorf("unexpected models lookup for %q (disabled account must not be queried)", r.URL.Query().Get("name"))
 				w.WriteHeader(http.StatusNotFound)
@@ -405,15 +405,29 @@ func TestAntigravityStartupEmptyModelsRecoversBeforeQuotaDue(t *testing.T) {
 	if got := apiCalls.Load(); got != apiAfterFirst {
 		t.Fatalf("non-due accounts triggered upstream api-call: before=%d after=%d", apiAfterFirst, got)
 	}
-	// Local loopback model refresh must have populated Models and split availability immediately.
+	// Local loopback model refresh must have populated Models and split availability immediately:
+	// Ultra gets Gemini+Claude, while Pro Trial (Lite, no Claude 5.5) gets Gemini only.
 	avail2 := availability.Compute(second.accounts)
-	if len(avail2) != 4 {
-		t.Fatalf("expected 4 split entries after loopback model recovery, got %d: %+v", len(avail2), avail2)
+	if len(avail2) != 3 {
+		t.Fatalf("expected 3 split entries after loopback model recovery, got %d: %+v", len(avail2), avail2)
 	}
 	safe := sanitizeAccounts(second.accounts)
 	countsByAcc := map[string]int{}
 	for _, s := range safe {
 		countsByAcc[s.Account] = s.ModelCount
+		if s.Account == "p***o@example.com" {
+			if s.ClaudeSupported == nil || *s.ClaudeSupported {
+				t.Fatalf("trial account should set claude_supported=false: %+v", s)
+			}
+			for _, w := range s.Windows {
+				if quotamonitor.IsAntigravityClaudeWindow(w) {
+					t.Fatalf("trial account must strip Claude windows, found %+v", w)
+				}
+			}
+		}
+		if s.Account == "u***a@example.com" && s.ClaudeSupported != nil {
+			t.Fatalf("paid ultra account must not set claude_supported=false: %+v", s)
+		}
 	}
 	if countsByAcc["u***a@example.com"] != 3 || countsByAcc["p***o@example.com"] != 2 {
 		t.Fatalf("sanitized model_count = %+v, want ultra=3 pro=2", countsByAcc)
@@ -422,8 +436,8 @@ func TestAntigravityStartupEmptyModelsRecoversBeforeQuotaDue(t *testing.T) {
 
 func TestAntigravityPerPoolCurrentAccountBorders(t *testing.T) {
 	reset(t)
-	fullModels := []string{"gemini-4-argon-high", "gemini-4-carbon-high", "claude-opus-5-5-high"}
-	liteModels := []string{"gemini-3.8-flash-high", "gemini-4-hydrogen-xhigh"}
+	fullModels := []string{"gemini-4-neon-xhigh", "gemini-4-carbon-high", "claude-opus-5-5-high"}
+	liteModels := []string{"gemini-3.1-flash-image", "gemini-4-hydrogen-xhigh"}
 	t1 := now().Add(-1 * time.Minute)
 	t2 := now().Add(-2 * time.Minute)
 	t3 := now().Add(-4 * time.Minute)

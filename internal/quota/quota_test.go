@@ -2250,7 +2250,7 @@ func TestFetchAuthFileModelsAndTier(t *testing.T) {
 		seenKey = r.Header.Get("X-Management-Key")
 		switch seenQueryName {
 		case "antigravity-ultra@example.com.json":
-			_, _ = w.Write([]byte(`{"models":[{"id":"gemini-3.8-flash"},{"id":"gemini-4-argon"}]}`))
+			_, _ = w.Write([]byte(`{"models":[{"id":"gemini-4-hydrogen"},{"id":"gemini-4-neon"}]}`))
 		case "antigravity-pro@example.com.json":
 			_, _ = w.Write([]byte(`{"models":[{"id":"gemini-3.8-flash"},{"id":"gemini-4-hydrogen"},{"id":"gemini-claude-opus-4.6"}]}`))
 		case "antigravity-autherr.json":
@@ -2318,15 +2318,15 @@ func TestAntigravityFrontierModels(t *testing.T) {
 	if got := AntigravityFrontierModels([]string{"", "  ", "/"}); got != nil {
 		t.Fatalf("blank models = %v, want nil", got)
 	}
-	// Non-frontier models (hydrogen, image, claude 4.6, 3.8 flash) must return nil.
-	lite := []string{"gemini-3.1-flash-image", "gemini-4-hydrogen", "gemini-4-hydrogen-xhigh", "gemini-claude-opus-4.6", "gemini-claude-sonnet-4.6", "claude-opus-4-6-thinking", "gemini-3.8-flash-high"}
+	// Non-frontier and retired models (hydrogen, argon, image, claude 4.6, 3.8 flash) must return nil.
+	lite := []string{"gemini-3.1-flash-image", "gemini-4-hydrogen", "gemini-4-hydrogen-xhigh", "gemini-4-argon", "gemini-4-argon-high", "gemini-claude-opus-4.6", "gemini-claude-sonnet-4.6", "claude-opus-4-6-thinking", "gemini-3.8-flash-high"}
 	if got := AntigravityFrontierModels(lite); len(got) != 0 {
-		t.Fatalf("lite models produced frontier list %v, want empty", got)
+		t.Fatalf("lite/retired models produced frontier list %v, want empty", got)
 	}
-	// Frontier models are normalized, deduplicated, sorted, and stripped of non-frontier noise.
-	full := []string{"antigravity/Gemini-4-Neon", "gemini-3.1-flash-image", "gemini-4-argon", "gemini-4-hydrogen", "gemini-claude-opus-4.6", "gemini-4-neon", "claude-opus-5-5-high"}
+	// Frontier models are normalized, deduplicated, sorted, and stripped of non-frontier/retired noise.
+	full := []string{"antigravity/Gemini-4-Neon", "gemini-3.1-flash-image", "gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-claude-opus-4.6", "gemini-4-neon", "claude-opus-5-5-high"}
 	got := AntigravityFrontierModels(full)
-	want := []string{"claude-opus-5-5-high", "gemini-4-argon", "gemini-4-neon"}
+	want := []string{"claude-opus-5-5-high", "gemini-4-carbon", "gemini-4-neon"}
 	if len(got) != len(want) {
 		t.Fatalf("AntigravityFrontierModels = %v, want %v", got, want)
 	}
@@ -2334,5 +2334,83 @@ func TestAntigravityFrontierModels(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("AntigravityFrontierModels[%d] = %q, want %q (%v)", i, got[i], want[i], got)
 		}
+	}
+}
+
+func TestAntigravitySupportsClaudeAndFilterWindows(t *testing.T) {
+	cases := []struct {
+		name string
+		acc  AccountQuota
+		want bool
+	}{
+		{
+			name: "non-antigravity returns false",
+			acc:  AccountQuota{Provider: "claude", Models: []string{"claude-opus-5-5"}},
+			want: false,
+		},
+		{
+			name: "paid ultra with claude 5.5 supports claude",
+			acc:  AccountQuota{Provider: "antigravity", PlanType: "ultra", Models: []string{"gemini-4-neon", "gemini-4-carbon", "claude-opus-5-5-high"}},
+			want: true,
+		},
+		{
+			name: "paid pro with gemini-claude-sonnet-5.5 supports claude",
+			acc:  AccountQuota{Provider: "antigravity", PlanType: "pro", Models: []string{"gemini-4-neon", "gemini-claude-sonnet-5.5"}},
+			want: true,
+		},
+		{
+			name: "trial with gemini 4 neon/carbon only does not support claude",
+			acc:  AccountQuota{Provider: "antigravity", PlanType: "pro", Models: []string{"gemini-4-neon", "gemini-4-carbon", "gemini-4-hydrogen"}},
+			want: false,
+		},
+		{
+			name: "trial with retired claude 3.x/4.x and gpt-oss-120b does not support claude",
+			acc:  AccountQuota{Provider: "antigravity", PlanType: "pro", Models: []string{"gemini-4-hydrogen", "gemini-claude-opus-4.6", "gemini-claude-sonnet-4.6", "claude-opus-4-6-thinking", "claude-opus-4-5", "claude-sonnet-4-5", "claude-3-7-sonnet", "gpt-oss-120b"}},
+			want: false,
+		},
+		{
+			name: "future claude 6.0 model is accepted",
+			acc:  AccountQuota{Provider: "antigravity", PlanType: "ultra", Models: []string{"gemini-4-neon", "claude-opus-6-0"}},
+			want: true,
+		},
+		{
+			name: "free without models does not support claude",
+			acc:  AccountQuota{Provider: "antigravity", PlanType: "free"},
+			want: false,
+		},
+		{
+			name: "lite tier without models does not support claude",
+			acc:  AccountQuota{Provider: "antigravity", PlanType: "pro", ModelTier: AntigravityTierLite},
+			want: false,
+		},
+		{
+			name: "paid ultra without models yet falls back to true",
+			acc:  AccountQuota{Provider: "antigravity", PlanType: "ultra", ModelTier: AntigravityTierFull},
+			want: true,
+		},
+	}
+	for _, tc := range cases {
+		if got := AntigravitySupportsClaude(tc.acc); got != tc.want {
+			t.Errorf("%s: AntigravitySupportsClaude = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+
+	rem := 100.0
+	wins := []QuotaWindow{
+		{Name: "Gemini Models / Five Hour Limit Remaining", RemainingPercent: &rem},
+		{Name: "gemini-3pro / Five Hour Limit Remaining", RemainingPercent: &rem},
+		{Name: "Claude and GPT models / Five Hour Limit Remaining", RemainingPercent: &rem},
+		{Name: "Claude and GPT models / Weekly Limit Remaining", RemainingPercent: &rem},
+		{Name: "3P Models / Weekly Limit Remaining", RemainingPercent: &rem},
+	}
+	trialAcc := AccountQuota{Provider: "antigravity", PlanType: "pro", Models: []string{"gemini-4-neon", "gemini-4-hydrogen"}}
+	filtered := FilterAntigravityUnsupportedWindows(trialAcc, wins)
+	if len(filtered) != 2 || filtered[0].Name != "Gemini Models / Five Hour Limit Remaining" || filtered[1].Name != "gemini-3pro / Five Hour Limit Remaining" {
+		t.Fatalf("FilterAntigravityUnsupportedWindows(trial) = %+v, want only Gemini windows (preserving gemini-3pro)", filtered)
+	}
+	paidAcc := AccountQuota{Provider: "antigravity", PlanType: "ultra", Models: []string{"gemini-4-neon", "claude-opus-5-5"}}
+	kept := FilterAntigravityUnsupportedWindows(paidAcc, wins)
+	if len(kept) != 5 {
+		t.Fatalf("FilterAntigravityUnsupportedWindows(paid) = %d, want 5", len(kept))
 	}
 }
