@@ -1160,6 +1160,9 @@ function effectiveUsed(w) {
   return null;
 }
 
+function isOpDisabled(op) {
+  return !!(op && (op.disabled === true || String(op.status || '').trim().toLowerCase() === 'disabled'));
+}
 // Req 2: Canonical status — precedence: disabled>error>limited>warning>stale>active>pending>unknown
 function getCanonicalStatus(acc) {
   if (!acc) return { key: 'unknown', label: t('st.unknown'), tone: 'chip-unknown' };
@@ -1167,7 +1170,7 @@ function getCanonicalStatus(acc) {
   var pKey = getProviderKey(acc.provider);
   var windows = (pKey === 'codex' || pKey === 'claude') ? displayedQuotaWindows(acc) : (Array.isArray(acc.windows) ? acc.windows : []);
 
-  if (op.disabled === true) return { key: 'disabled', label: t('st.disabled'), tone: 'chip-disabled' };
+  if (isOpDisabled(op)) return { key: 'disabled', label: t('st.disabled'), tone: 'chip-disabled' };
 
   var hasKnownWindows = acc.status === 'known' && windows.length > 0;
   var hasError = (acc.status === 'error' || (!hasKnownWindows && op.status === 'error'));
@@ -1392,7 +1395,7 @@ function displayedQuotaState(acc) {
 function getAvailabilityState(acc) {
   var op = acc && acc.operational || {};
   var canonical = getCanonicalStatus(acc);
-  if (op.disabled === true || canonical.key === 'disabled') return { key:'disabled', label:t('st.disabled') };
+  if (isOpDisabled(op) || canonical.key === 'disabled') return { key:'disabled', label:t('st.disabled') };
   var pKey = getProviderKey(acc && acc.provider);
   var quotaState = displayedQuotaState(acc);
   if (pKey === 'antigravity') {
@@ -1637,7 +1640,7 @@ function computeAdaptivePollMs(nextPollHintMs, accounts) {
   // Only snapshot GETs are accelerated: quota reset deadlines never trigger probes.
   for (var j = 0; j < accs.length; j++) {
     var resetAcc = accs[j];
-    if (!resetAcc || (resetAcc.operational || {}).disabled === true) continue;
+    if (!resetAcc || isOpDisabled(resetAcc.operational)) continue;
     var wins = displayedQuotaWindows(resetAcc);
     for (var k = 0; k < wins.length; k++) {
       var w = wins[k];

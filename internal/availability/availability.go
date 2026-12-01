@@ -448,23 +448,29 @@ func accountModelPoolMeta(provName string, a quotamonitor.AccountQuota) (sig str
 	norm := quotamonitor.NormalizeModelList(a.Models)
 	if provName == "antigravity" {
 		if len(norm) > 0 {
-			isLite = quotamonitor.ClassifyAntigravityModels(norm) == quotamonitor.AntigravityTierLite
-		} else {
-			isLite = quotamonitor.NormalizeAntigravityTier(a.ModelTier) == quotamonitor.AntigravityTierLite
+			// Partition Antigravity pools by frontier model capability rather than
+			// raw full-catalog hash: CLIProxyAPI refreshes antigravity_capability_hints
+			// per account on a staggered 3-hour timer, so non-frontier/legacy catalog
+			// drift (e.g. claude-4.6 or image models dropping on one account before its
+			// sibling) must not split identical-tier accounts into duplicate chips.
+			frontier := quotamonitor.AntigravityFrontierModels(norm)
+			if len(frontier) > 0 {
+				return quotamonitor.ModelSetSignature(frontier), len(frontier), len(norm), false, true
+			}
+			return "ag:lite", 1, len(norm), true, true
 		}
-	}
-	if len(norm) > 0 {
-		return quotamonitor.ModelSetSignature(norm), len(norm), len(norm), isLite, true
-	}
-	if provName == "antigravity" {
 		switch quotamonitor.NormalizeAntigravityTier(a.ModelTier) {
 		case quotamonitor.AntigravityTierFull:
 			return "ag:full", 1000, 0, false, false
 		case quotamonitor.AntigravityTierLite:
 			return "ag:lite", 1, 0, true, false
 		}
+		return "", 0, 0, false, false
 	}
-	return "", 0, 0, isLite, false
+	if len(norm) > 0 {
+		return quotamonitor.ModelSetSignature(norm), len(norm), len(norm), false, true
+	}
+	return "", 0, 0, false, false
 }
 
 // partitionProviderPools derives stable model-set pool topology across all
@@ -787,8 +793,8 @@ func Compute(accounts []quotamonitor.AccountQuota) []Entry {
 	if len(agPools) > 0 {
 		if !agSplit {
 			families = append(families,
-				family{key: "antigravity_gemini", label: "AGY · Gemini", short: "AG", provName: "antigravity", modelCount: agPools[0].exactModelCount, poolAccounts: agPools[0].accounts, value: func(a quotamonitor.AccountQuota) (availabilitySample, bool) { return antigravityAvailability(a, antigravityGeminiPattern) }},
-				family{key: "antigravity_claude", label: "AGY · Claude/GPT", short: "AG", provName: "antigravity", modelCount: agPools[0].exactModelCount, poolAccounts: agPools[0].accounts, value: func(a quotamonitor.AccountQuota) (availabilitySample, bool) { return antigravityAvailability(a, antigravityClaudePattern) }},
+				family{key: "antigravity_gemini", label: "AGY · Gemini", short: "AG", provName: "antigravity", isLitePool: agPools[0].isLite, modelCount: agPools[0].exactModelCount, poolAccounts: agPools[0].accounts, value: func(a quotamonitor.AccountQuota) (availabilitySample, bool) { return antigravityAvailability(a, antigravityGeminiPattern) }},
+				family{key: "antigravity_claude", label: "AGY · Claude/GPT", short: "AG", provName: "antigravity", isLitePool: agPools[0].isLite, modelCount: agPools[0].exactModelCount, poolAccounts: agPools[0].accounts, value: func(a quotamonitor.AccountQuota) (availabilitySample, bool) { return antigravityAvailability(a, antigravityClaudePattern) }},
 			)
 		} else {
 			liteCount := 0

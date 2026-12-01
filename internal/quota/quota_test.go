@@ -2310,3 +2310,29 @@ func TestFetchAuthFileModelsAndTier(t *testing.T) {
 		t.Fatalf("ID fallback FetchAntigravityModelTier = %q, err = %v, want %q", tier, err, AntigravityTierFull)
 	}
 }
+
+func TestAntigravityFrontierModels(t *testing.T) {
+	if got := AntigravityFrontierModels(nil); got != nil {
+		t.Fatalf("nil models = %v, want nil", got)
+	}
+	if got := AntigravityFrontierModels([]string{"", "  ", "/"}); got != nil {
+		t.Fatalf("blank models = %v, want nil", got)
+	}
+	// Non-frontier models (hydrogen, image, claude 4.6, 3.8 flash) must return nil.
+	lite := []string{"gemini-3.1-flash-image", "gemini-4-hydrogen", "gemini-4-hydrogen-xhigh", "gemini-claude-opus-4.6", "gemini-claude-sonnet-4.6", "claude-opus-4-6-thinking", "gemini-3.8-flash-high"}
+	if got := AntigravityFrontierModels(lite); len(got) != 0 {
+		t.Fatalf("lite models produced frontier list %v, want empty", got)
+	}
+	// Frontier models are normalized, deduplicated, sorted, and stripped of non-frontier noise.
+	full := []string{"antigravity/Gemini-4-Neon", "gemini-3.1-flash-image", "gemini-4-argon", "gemini-4-hydrogen", "gemini-claude-opus-4.6", "gemini-4-neon", "claude-opus-5-5-high"}
+	got := AntigravityFrontierModels(full)
+	want := []string{"claude-opus-5-5-high", "gemini-4-argon", "gemini-4-neon"}
+	if len(got) != len(want) {
+		t.Fatalf("AntigravityFrontierModels = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("AntigravityFrontierModels[%d] = %q, want %q (%v)", i, got[i], want[i], got)
+		}
+	}
+}

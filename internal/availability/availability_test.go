@@ -541,21 +541,55 @@ func TestComputeDynamicModelSetSplitAndMerge(t *testing.T) {
 		}
 	}
 
-	// 8. Two all-Lite Antigravity pools with distinct model sets must label Pool 0 explicitly instead of bare "AGY · Gemini".
+	// 8. Non-frontier model drift (e.g. staggered 3-hour CLIProxyAPI capability
+	// refresh dropping claude-4.6 on one account before its sibling) must NOT
+	// split identical-tier Antigravity accounts into duplicate chips like
+	// "AI Pro Trial (4)" and "AI Pro Trial (2)".
+	staggeredTrial := Compute([]quotamonitor.AccountQuota{
+		{Provider: "antigravity", PlanType: "ultra", Models: []string{"gemini-3.1-flash-image", "gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon", "gemini-claude-opus-4.6", "gemini-claude-sonnet-4.6"}, Status: quotamonitor.StatusKnown,
+			Windows: []quotamonitor.QuotaWindow{availWin("Gemini Models / Five Hour Limit Remaining", 300, 100), availWin("Gemini Models / Weekly Limit Remaining", 10080, 60), availWin("Claude and GPT models / Five Hour Limit Remaining", 300, 100), availWin("Claude and GPT models / Weekly Limit Remaining", 10080, 100)}},
+		{Provider: "antigravity", PlanType: "pro", Models: []string{"gemini-3.1-flash-image", "gemini-4-hydrogen", "gemini-claude-opus-4.6", "gemini-claude-sonnet-4.6"}, Status: quotamonitor.StatusKnown,
+			Windows: []quotamonitor.QuotaWindow{availWin("Gemini Models / Five Hour Limit Remaining", 300, 100), availWin("Gemini Models / Weekly Limit Remaining", 10080, 0), availWin("Claude and GPT models / Five Hour Limit Remaining", 300, 100), availWin("Claude and GPT models / Weekly Limit Remaining", 10080, 100)}},
+		{Provider: "antigravity", PlanType: "pro", Models: []string{"gemini-3.1-flash-image", "gemini-4-hydrogen"}, Status: quotamonitor.StatusKnown,
+			Windows: []quotamonitor.QuotaWindow{availWin("Gemini Models / Five Hour Limit Remaining", 300, 100), availWin("Gemini Models / Weekly Limit Remaining", 10080, 0), availWin("Claude and GPT models / Five Hour Limit Remaining", 300, 100), availWin("Claude and GPT models / Weekly Limit Remaining", 10080, 100)}},
+	})
+	if len(staggeredTrial) != 4 {
+		t.Fatalf("staggered trial drift must stay 4 entries (2 pools x 2 families), got %d: %+v", len(staggeredTrial), staggeredTrial)
+	}
+	trialGem := availEntry(t, staggeredTrial, "antigravity_lite_gemini")
+	if trialGem.Label != "AGY (AI Pro Trial) · Gemini" || trialGem.Accounts != 2 || trialGem.RemainingPercent != 0 {
+		t.Fatalf("staggered trial gemini = %+v, want 1 unified AI Pro Trial pool over 2 accounts", trialGem)
+	}
+	trialClaude := availEntry(t, staggeredTrial, "antigravity_lite_claude")
+	if trialClaude.Label != "AGY (AI Pro Trial) · Claude/GPT" || trialClaude.Accounts != 2 || trialClaude.RemainingPercent != 100 {
+		t.Fatalf("staggered trial claude = %+v, want 1 unified AI Pro Trial pool over 2 accounts at 100%%", trialClaude)
+	}
+
+	// 8b. Two AI Ultra accounts sharing the same frontier set but differing in
+	// non-frontier models (e.g. staggered claude-4.6 removal) stay unified too.
+	staggeredUltra := Compute([]quotamonitor.AccountQuota{
+		{Provider: "antigravity", PlanType: "ultra", Models: []string{"gemini-3.1-flash-image", "gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon", "gemini-claude-opus-4.6", "gemini-claude-sonnet-4.6"}, Status: quotamonitor.StatusKnown,
+			Windows: []quotamonitor.QuotaWindow{availWin("Gemini Models / Five Hour Limit Remaining", 300, 100)}},
+		{Provider: "antigravity", PlanType: "ultra", Models: []string{"gemini-3.1-flash-image", "gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon"}, Status: quotamonitor.StatusKnown,
+			Windows: []quotamonitor.QuotaWindow{availWin("Gemini Models / Five Hour Limit Remaining", 300, 60)}},
+	})
+	if len(staggeredUltra) != 1 || staggeredUltra[0].Key != "antigravity_gemini" || staggeredUltra[0].Accounts != 2 || staggeredUltra[0].RemainingPercent != 80 {
+		t.Fatalf("staggered ultra must stay unified, got %+v", staggeredUltra)
+	}
+
+	// 8c. All-Lite fleet (AI Pro Trial + Free) with differing non-frontier models
+	// unifies into a single weighted Lite pool and preserves AI Pro Trial tier labeling.
 	agAllLite := Compute([]quotamonitor.AccountQuota{
 		{Provider: "antigravity", PlanType: "pro", Models: []string{"gemini-3.8-flash-high", "gemini-4-hydrogen-xhigh", "claude-opus-4-6-thinking"}, Status: quotamonitor.StatusKnown,
 			Windows: []quotamonitor.QuotaWindow{availWin("Gemini Models / Five Hour Limit Remaining", 300, 80)}},
 		{Provider: "antigravity", PlanType: "free", Models: []string{"gemini-3.8-flash-high", "gemini-4-hydrogen-xhigh"}, Status: quotamonitor.StatusKnown,
 			Windows: []quotamonitor.QuotaWindow{availWin("Gemini Models / Five Hour Limit Remaining", 300, 40)}},
 	})
-	if len(agAllLite) != 2 {
-		t.Fatalf("expected 2 all-Lite AG entries, got %d: %+v", len(agAllLite), agAllLite)
+	if len(agAllLite) != 1 || agAllLite[0].Key != "antigravity_gemini" || agAllLite[0].Accounts != 2 {
+		t.Fatalf("all-Lite fleet should unify into 1 weighted entry, got %+v", agAllLite)
 	}
-	if agAllLite[0].Label != "AGY (AI Pro Trial) · Gemini" || agAllLite[0].Short != "AGT" || agAllLite[0].ModelCount != 3 {
-		t.Fatalf("agAllLite[0] = %+v", agAllLite[0])
-	}
-	if agAllLite[1].Label != "AGY (Free) · Gemini" || agAllLite[1].Short != "AGT" || agAllLite[1].ModelCount != 2 {
-		t.Fatalf("agAllLite[1] = %+v", agAllLite[1])
+	if len(agAllLite[0].Tiers) != 2 || agAllLite[0].Tiers[0].Label != "AI Pro Trial" || agAllLite[0].Tiers[1].Label != "Free" {
+		t.Fatalf("all-Lite tiers = %+v, want [AI Pro Trial, Free]", agAllLite[0].Tiers)
 	}
 
 	// 9. Transient error in Pool 0 (AI Ultra) stays counted at 0% and never collapses Pool 1 (AI Pro Trial).

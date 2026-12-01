@@ -1054,13 +1054,21 @@ func accountUnitKey(a quotamonitor.AccountQuota) string {
 	if p == "" {
 		return ""
 	}
+	if p == "antigravity" {
+		norm := quotamonitor.NormalizeModelList(a.Models)
+		if len(norm) > 0 {
+			if frontier := quotamonitor.AntigravityFrontierModels(norm); len(frontier) > 0 {
+				return p + ":" + quotamonitor.ModelSetSignature(frontier)
+			}
+			return p + ":ag:lite"
+		}
+		if tier := quotamonitor.NormalizeAntigravityTier(a.ModelTier); tier != "" {
+			return p + ":ag:" + tier
+		}
+		return p
+	}
 	if sig := quotamonitor.ModelSetSignature(a.Models); sig != "" {
 		return p + ":" + sig
-	}
-	if p == "antigravity" {
-		if tier := quotamonitor.NormalizeAntigravityTier(a.ModelTier); tier != "" {
-			return p + ":" + tier
-		}
 	}
 	return p
 }

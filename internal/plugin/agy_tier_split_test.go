@@ -323,6 +323,16 @@ assert.strictEqual(card4.getAttribute('data-model-tier'), 'full');
 assert.strictEqual(card38.getAttribute('data-model-tier'), 'lite');
 assert.strictEqual(cardHostile.getAttribute('data-model-tier'), undefined);
 
+// 4. operational.status === 'disabled' without disabled:true matches backend AccountDisabled.
+const statusDisabledAcc = {
+  account_key: 'k-dis', provider: 'antigravity', plan_type: 'free', account: 'g@x', status: 'known',
+  operational: { status: 'disabled' },
+  windows: [{ name: 'Gemini Models / Weekly Limit Remaining', remaining_percent: 0, reset_after_seconds: 60 }]
+};
+assert.strictEqual(ctx.getCanonicalStatus(statusDisabledAcc).key, 'disabled');
+assert.strictEqual(ctx.getAvailabilityState(statusDisabledAcc).key, 'disabled');
+assert.strictEqual(ctx.isOpDisabled(statusDisabledAcc.operational), true);
+
 console.log('OK_AGY_TIER_SPLIT');
 `
 	cmd := nodeDashboardCmd(t, "node", script)
@@ -484,6 +494,37 @@ func TestAntigravityPerPoolCurrentAccountBorders(t *testing.T) {
 	}
 	if !attachedByKey["ag-full-exact"] || attachedByKey["ag-full-tier-only"] || !attachedByKey["ag-lite-exact"] {
 		t.Fatalf("tier-attached account must share Full pool unit key: %+v", attachedByKey)
+	}
+
+	// Two AI Pro Trial (Lite) accounts with differing non-frontier model counts (4 vs 2)
+	// must share one Lite pool unit key so only the most recent gets the current border.
+	staggeredLite := []quotamonitor.AccountQuota{
+		{
+			AccountKey: "ag-ultra", Provider: "antigravity", PlanType: "ultra",
+			ModelTier: "full", Models: fullModels, Status: quotamonitor.StatusKnown,
+			LastUsedAt: &t3,
+			Windows:    []quotamonitor.QuotaWindow{{Name: "Gemini Models / Five Hour Limit Remaining", RemainingPercent: &rem90}},
+		},
+		{
+			AccountKey: "ag-trial-4", Provider: "antigravity", PlanType: "pro",
+			ModelTier: "lite", Models: []string{"gemini-3.1-flash-image", "gemini-4-hydrogen", "gemini-claude-opus-4.6", "gemini-claude-sonnet-4.6"}, Status: quotamonitor.StatusKnown,
+			LastUsedAt: &t2,
+			Windows:    []quotamonitor.QuotaWindow{{Name: "Gemini Models / Five Hour Limit Remaining", RemainingPercent: &rem50}},
+		},
+		{
+			AccountKey: "ag-trial-2", Provider: "antigravity", PlanType: "pro",
+			ModelTier: "lite", Models: []string{"gemini-3.1-flash-image", "gemini-4-hydrogen"}, Status: quotamonitor.StatusKnown,
+			LastUsedAt: &t1,
+			Windows:    []quotamonitor.QuotaWindow{{Name: "Gemini Models / Five Hour Limit Remaining", RemainingPercent: &rem50}},
+		},
+	}
+	safeStaggered := sanitizeAccounts(staggeredLite)
+	staggeredByKey := map[string]bool{}
+	for _, s := range safeStaggered {
+		staggeredByKey[s.AccountKey] = s.CurrentAccount
+	}
+	if !staggeredByKey["ag-ultra"] || staggeredByKey["ag-trial-4"] || !staggeredByKey["ag-trial-2"] {
+		t.Fatalf("staggered lite accounts must share one unit key: %+v", staggeredByKey)
 	}
 }
 

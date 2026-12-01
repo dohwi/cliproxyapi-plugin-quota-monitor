@@ -3294,6 +3294,22 @@ func ModelSetContainsAll(superset, subset []string) bool {
 	return j == len(subset)
 }
 
+// AntigravityFrontierModels returns the normalized, sorted list of frontier
+// models (beyond gemini-4-hydrogen) from modelIDs, or nil when none are present.
+func AntigravityFrontierModels(modelIDs []string) []string {
+	norm := NormalizeModelList(modelIDs)
+	if len(norm) == 0 {
+		return nil
+	}
+	var out []string
+	for _, id := range norm {
+		if isAntigravityFrontierModel(id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 // ClassifyAntigravityModels classifies an Antigravity account's registered
 // model list into AntigravityTierFull when any frontier model (beyond
 // gemini-4-hydrogen) is registered, AntigravityTierLite when at least one
