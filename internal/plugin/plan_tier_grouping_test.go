@@ -289,6 +289,17 @@ ctx.renderAccounts([trialNeonAcc]);
 const trialCardBadge = findProvHTML(byId.accountsList.children[0]);
 assert(trialCardBadge.includes('AI Pro Trial'), 'claude_supported=false pro card must badge AI Pro Trial: ' + trialCardBadge);
 
+// 7. Own Ultra + non-owner Ultra (Gemini-only) + AI Pro Trial render distinct chip labels and AGY icon classes.
+ctx.renderFleetAvailability([
+  { key: 'antigravity_gemini', label: 'AGY · Gemini', short: 'AG', remaining_percent: 93, short_remaining_percent: 93, weekly_remaining_percent: 98, accounts: 1, tiers: [{ tier: 'ultra', label: 'AI Ultra', remaining_percent: 93, accounts: 1 }] },
+  { key: 'antigravity_claude', label: 'AGY · Claude', short: 'AG', remaining_percent: 100, short_remaining_percent: 100, weekly_remaining_percent: 100, accounts: 1, tiers: [{ tier: 'ultra', label: 'AI Ultra', remaining_percent: 100, accounts: 1 }] },
+  { key: 'antigravity_pool_beefcafe_gemini', label: 'AGY (AI Ultra (Gemini)) · Gemini', short: 'AG', remaining_percent: 80, short_remaining_percent: 80, weekly_remaining_percent: 85, accounts: 1, tiers: [{ tier: 'ultra', label: 'AI Ultra', remaining_percent: 80, accounts: 1 }] },
+  { key: 'antigravity_lite_gemini', label: 'AGY (AI Pro Trial) · Gemini', short: 'AGT', remaining_percent: 68, short_remaining_percent: 68, weekly_remaining_percent: 92, accounts: 1, tiers: [{ tier: 'pro', label: 'AI Pro Trial', remaining_percent: 68, accounts: 1 }] }
+]);
+const mixedUltraHTML = byId.fleetAvailability.innerHTML;
+assert(mixedUltraHTML.includes('>AGY · AI Ultra<') && mixedUltraHTML.includes('>AGY · AI Ultra (Gemini)<') && mixedUltraHTML.includes('>AGY · AI Pro Trial<'), 'expected 3 distinct AGY chips: ' + mixedUltraHTML);
+assert(mixedUltraHTML.includes('fleet-chip-icon-ag-full') && mixedUltraHTML.includes('fleet-chip-icon-ag-lite'), 'expected AGY full/lite chip icon color classes: ' + mixedUltraHTML);
+
 console.log('OK_TIER_EP_GROUPING');
 `
 	cmd := nodeDashboardCmd(t, "node", script)

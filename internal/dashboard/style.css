@@ -151,6 +151,8 @@
   .fleet-chip-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
   .fleet-chip-label { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--filter-label-color); }
   .fleet-chip-icon { flex: 0 0 auto; display: inline-flex; align-items: center; color: var(--text); }
+  .fleet-chip-icon-ag-full { color: var(--prov-ag-text); }
+  .fleet-chip-icon-ag-lite { color: var(--prov-ag38-text); }
   .fleet-chip-icon svg { display: block; flex: none; }
   .fleet-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fleet-chip-count { flex: 0 0 auto; font-size: 11px; line-height: 16px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--muted); text-align: right; white-space: nowrap; }

@@ -584,6 +584,31 @@ func TestComputeDynamicModelSetSplitAndMerge(t *testing.T) {
 		t.Fatalf("Neon-enabled Trial pool = %+v, want AI Pro Trial Gemini-only at 50%%", trialWithNeon[2])
 	}
 
+	// 8e. Own paid AI Ultra (with Claude 5.5) + non-owner/family AI Ultra (Gemini-only,
+	// without Claude 5.5) + AI Pro Trial (Lite) disambiguate semantically as
+	// "AI Ultra" vs "AI Ultra (Gemini)" instead of appending "(6)"/"(4)", and omit
+	// Claude entries on both non-owner Ultra and Trial.
+	mixedUltra := Compute([]quotamonitor.AccountQuota{
+		{Provider: "antigravity", PlanType: "ultra", Models: []string{"gemini-3.1-flash-image", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon", "gemini-claude-opus-5.5", "gemini-claude-sonnet-5.5"}, Status: quotamonitor.StatusKnown,
+			Windows: []quotamonitor.QuotaWindow{availWin("Gemini Models / Five Hour Limit Remaining", 300, 93), availWin("Claude and GPT models / Five Hour Limit Remaining", 300, 100)}},
+		{Provider: "antigravity", PlanType: "ultra", Models: []string{"gemini-3.1-flash-image", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon"}, Status: quotamonitor.StatusKnown,
+			Windows: []quotamonitor.QuotaWindow{availWin("Gemini Models / Five Hour Limit Remaining", 300, 80), availWin("Claude and GPT models / Five Hour Limit Remaining", 300, 100)}},
+		{Provider: "antigravity", PlanType: "pro", Models: []string{"gemini-3.1-flash-image", "gemini-4-hydrogen"}, Status: quotamonitor.StatusKnown,
+			Windows: []quotamonitor.QuotaWindow{availWin("Gemini Models / Five Hour Limit Remaining", 300, 68), availWin("Claude and GPT models / Five Hour Limit Remaining", 300, 100)}},
+	})
+	if len(mixedUltra) != 4 {
+		t.Fatalf("own Ultra + non-owner Ultra + Trial should emit 4 entries (own Ultra gemini+claude, non-owner Ultra gemini, Trial gemini), got %d: %+v", len(mixedUltra), mixedUltra)
+	}
+	if mixedUltra[0].Key != "antigravity_gemini" || mixedUltra[0].Label != "AGY · Gemini" || mixedUltra[1].Key != "antigravity_claude" || mixedUltra[1].Label != "AGY · Claude" {
+		t.Fatalf("own Ultra entries = %+v, %+v", mixedUltra[0], mixedUltra[1])
+	}
+	if !strings.HasPrefix(mixedUltra[2].Key, "antigravity_pool_") || !strings.HasSuffix(mixedUltra[2].Key, "_gemini") || mixedUltra[2].Label != "AGY (AI Ultra (Gemini)) · Gemini" || mixedUltra[2].Accounts != 1 || mixedUltra[2].RemainingPercent != 80 {
+		t.Fatalf("non-owner Ultra entry = %+v, want AGY (AI Ultra (Gemini)) · Gemini at 80%%", mixedUltra[2])
+	}
+	if mixedUltra[3].Key != "antigravity_lite_gemini" || mixedUltra[3].Label != "AGY (AI Pro Trial) · Gemini" || mixedUltra[3].Accounts != 1 || mixedUltra[3].RemainingPercent != 68 {
+		t.Fatalf("Trial entry = %+v, want AGY (AI Pro Trial) · Gemini at 68%%", mixedUltra[3])
+	}
+
 	// 8b. Two AI Ultra accounts sharing the same frontier set but differing in
 	// non-frontier models (e.g. staggered claude-4.6 removal) stay unified too.
 	staggeredUltra := Compute([]quotamonitor.AccountQuota{

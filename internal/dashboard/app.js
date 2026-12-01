@@ -2331,7 +2331,8 @@ function renderFleetAvailability(entries) {
             chipLabel = 'AGY';
           }
         }
-        agy = { label: chipLabel, provider: 'antigravity', title: '', families: [], accounts: 0, multiFamily: true };
+        var isAgLiteChip = agyGroup === 'agy_limited' || agyGroup === 'AGY (3.8)' || String(e.short || '').toUpperCase() === 'AGT' || /\b(trial|free)\b/i.test(chipLabel);
+        agy = { label: chipLabel, provider: 'antigravity', iconClass: isAgLiteChip ? ' fleet-chip-icon-ag-lite' : ' fleet-chip-icon-ag-full', title: '', families: [], accounts: 0, multiFamily: true };
         agyChips[agyGroup] = agy;
         chips.push(agy);
       }
@@ -2400,7 +2401,7 @@ function renderFleetAvailability(entries) {
       body = '<div class="fleet-chip-rows">' + mRows + '</div>';
     }
     html += '<li class="fleet-chip" title="' + esc(c.title + (c.multiFamily ? ' · ' + tn('fleet.count', c.accounts) : '')) + '">' +
-      '<div class="fleet-chip-head"><span class="fleet-chip-label"><span class="fleet-chip-icon" aria-hidden="true">' + providerIcon(c.provider, 16) + '</span><span class="fleet-chip-name">' + esc(c.label) + '</span></span>' +
+      '<div class="fleet-chip-head"><span class="fleet-chip-label"><span class="fleet-chip-icon' + (c.iconClass || '') + '" aria-hidden="true">' + providerIcon(c.provider, 16) + '</span><span class="fleet-chip-name">' + esc(c.label) + '</span></span>' +
       '<span class="fleet-chip-count">' + esc(t('fleet.chipCount', { n: c.accounts })) + '</span></div>' +
       body + '</li>';
   }

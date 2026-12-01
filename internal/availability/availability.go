@@ -700,6 +700,19 @@ func poolHashSuffix(sig string) string {
 	return s
 }
 
+func poolSupportsClaude(p modelPool) bool {
+	accs := p.allAccounts
+	if len(accs) == 0 {
+		accs = p.accounts
+	}
+	for _, a := range accs {
+		if quotamonitor.AntigravitySupportsClaude(a) {
+			return true
+		}
+	}
+	return false
+}
+
 func disambiguatePoolTags(provName string, pools []modelPool) ([]string, []bool) {
 	baseTags := make([]string, len(pools))
 	tags := make([]string, len(pools))
@@ -713,6 +726,36 @@ func disambiguatePoolTags(provName string, pools []modelPool) ([]string, []bool)
 		baseTags[i] = poolTierTag(provName, tagAccs, p.isLite)
 		tags[i] = baseTags[i]
 		tagCounts[baseTags[i]]++
+	}
+	// When colliding Antigravity pools share the same base tier (e.g. own paid
+	// "AI Ultra" with Claude 5.5 vs non-owner/family "AI Ultra" without Claude),
+	// distinguish the Gemini-only pool semantically as "<tier> (Gemini)" instead
+	// of appending cryptic model counts like "(6)" / "(4)".
+	if provName == "antigravity" {
+		hasClaudeTag := make(map[string]bool)
+		hasGeminiOnlyTag := make(map[string]bool)
+		for i, p := range pools {
+			t := baseTags[i]
+			if t == "" || tagCounts[t] <= 1 {
+				continue
+			}
+			if poolSupportsClaude(p) {
+				hasClaudeTag[t] = true
+			} else {
+				hasGeminiOnlyTag[t] = true
+			}
+		}
+		for i, p := range pools {
+			t := baseTags[i]
+			if t != "" && hasClaudeTag[t] && hasGeminiOnlyTag[t] && !poolSupportsClaude(p) {
+				tagCounts[t]--
+				nt := t + " (Gemini)"
+				baseTags[i] = nt
+				tags[i] = nt
+				tagCounts[nt]++
+				disambiguated[i] = true
+			}
+		}
 	}
 	for i, p := range pools {
 		t := baseTags[i]
