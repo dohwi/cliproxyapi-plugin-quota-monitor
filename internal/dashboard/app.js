@@ -319,6 +319,7 @@ var I18N = {
     'grp.default': '쿼터 그룹',
     'q.weekly': '주간 제한',
     'q.fiveHour': '5시간 제한',
+    'q.daily': '일간 제한',
     'q.oauthApps': 'OAuth 앱',
     'q.default': '쿼터',
     'q.locked': '잠금',
@@ -486,6 +487,7 @@ var I18N = {
     'grp.default': 'Quota group',
     'q.weekly': 'Weekly limit',
     'q.fiveHour': '5-hour limit',
+    'q.daily': 'Daily limit',
     'q.oauthApps': 'OAuth apps',
     'q.default': 'Quota',
     'q.locked': 'Locked',
@@ -654,6 +656,7 @@ var I18N = {
     'grp.default': '额度分组',
     'q.weekly': '周限额',
     'q.fiveHour': '5 小时限额',
+    'q.daily': '每日限额',
     'q.oauthApps': 'OAuth 应用',
     'q.default': '额度',
     'q.locked': '已锁定',
@@ -1168,7 +1171,9 @@ function getCanonicalStatus(acc) {
   if (!acc) return { key: 'unknown', label: t('st.unknown'), tone: 'chip-unknown' };
   var op = acc.operational || {};
   var pKey = getProviderKey(acc.provider);
-  var windows = (pKey === 'codex' || pKey === 'claude') ? displayedQuotaWindows(acc) : (Array.isArray(acc.windows) ? acc.windows : []);
+  var windows = pKey === 'codex'
+    ? codexAccountStatusWindows(acc)
+    : (pKey === 'claude' ? displayedQuotaWindows(acc) : (Array.isArray(acc.windows) ? acc.windows : []));
 
   if (isOpDisabled(op)) return { key: 'disabled', label: t('st.disabled'), tone: 'chip-disabled' };
 
@@ -1315,7 +1320,17 @@ function codexSlotRole(name) {
 function codexWindowMinutes(w) {
   return w && w.window_minutes != null && w.window_minutes !== '' ? Number(w.window_minutes) : null;
 }
+function isCodexAccountWindow(w) {
+  var name = codexWindowName(w && w.name);
+  if (codexSlotRole(name) || codexDurationRole(name)) return true;
+  if (name === '' && !codexWindowName(w && w.limit_name)) {
+    var minutes = codexWindowMinutes(w);
+    return minutes === null || minutes === 300 || minutes === 10080;
+  }
+  return false;
+}
 function codexWindowRole(w) {
+  if (!isCodexAccountWindow(w)) return 'other';
   var minutes = codexWindowMinutes(w);
   if (minutes !== null) {
     if (minutes === 300) return 'short';
@@ -1323,21 +1338,63 @@ function codexWindowRole(w) {
     return 'other';
   }
   var name = codexWindowName(w && w.name);
-  return codexDurationRole(name) || codexDurationRole(codexWindowName(w && w.limit_name)) || codexSlotRole(name) ||
-    (/-primary$/.test(name) ? 'short' : (/-secondary$/.test(name) ? 'long' : 'other'));
+  return codexDurationRole(name) || codexDurationRole(codexWindowName(w && w.limit_name)) || codexSlotRole(name) || 'other';
+}
+function codexAccountStatusWindows(acc) {
+  return displayedQuotaWindows(acc).filter(function(w) {
+    if (!isCodexAccountWindow(w)) return false;
+    // Exclude bare 1440m daily feature slots while keeping standard 5h/7d,
+    // confirmed top-level non-standard plan slots (e.g. 60m), and legacy
+    // unnamed summary windows.
+    return codexWindowMinutes(w) !== 1440;
+  });
+}
+function codexDurationSuffixKey(w) {
+  var minutes = codexWindowMinutes(w);
+  if (minutes === 300) return 'five-hour';
+  if (minutes === 1440) return 'daily';
+  if (minutes === 10080) return 'weekly';
+  return '';
+}
+function codexScopedWindowKind(w) {
+  var name = codexWindowName(w && w.name);
+  var limitName = codexWindowName(w && w.limit_name);
+  var combined = name + ' ' + limitName;
+  var dur = codexDurationSuffixKey(w);
+  if (/(?:^|[\s-])(?:imagegen|image-gen|image-generation|gpt-image|chatgpt-image)(?:$|[\s-])/.test(combined)) {
+    return dur ? 'imagegen-' + dur : 'imagegen';
+  }
+  if (/(?:^|[\s-])(?:code-review|codereview)(?:$|[\s-])/.test(combined)) {
+    return dur ? 'code-review-' + dur : 'code-review';
+  }
+  var slug = name || limitName || 'extra';
+  return 'scoped:' + slug;
+}
+function codexScopedWindowLabel(w) {
+  var raw = String(w && w.limit_name || '').trim();
+  if (!raw) {
+    var base = codexWindowName(w && w.name).replace(/-(?:primary|secondary)$/, '').replace(/^codex-/, '');
+    raw = base ? base.split('-').map(function(part) {
+      return part ? part.charAt(0).toUpperCase() + part.slice(1) : '';
+    }).join(' ') : t('q.default');
+  }
+  var dur = codexDurationSuffixKey(w);
+  var durLabel = dur === 'five-hour' ? t('q.fiveHour') : (dur === 'daily' ? t('q.daily') : (dur === 'weekly' ? t('q.weekly') : ''));
+  return durLabel ? raw + ' · ' + durLabel : raw;
 }
 function displayedCodexWindows(windows) {
   var measuredRoles = Object.create(null);
   windows.forEach(function(w) {
-    var name = codexWindowName(w && w.name), minutes = codexWindowMinutes(w);
-    if ((codexSlotRole(name) || codexDurationRole(name)) && minutes !== null && minutes > 0) measuredRoles[codexWindowRole(w)] = true;
+    var minutes = codexWindowMinutes(w);
+    if (isCodexAccountWindow(w) && minutes !== null && minutes > 0) measuredRoles[codexWindowRole(w)] = true;
   });
   return windows.filter(function(w) {
     if (!w) return false;
-    var name = codexWindowName(w.name), minutes = codexWindowMinutes(w);
-    if (!codexSlotRole(name) && !codexDurationRole(name)) return true;
+    var minutes = codexWindowMinutes(w);
+    if (minutes === 0) return false;
+    if (!isCodexAccountWindow(w)) return true;
     var role = codexWindowRole(w);
-    return minutes !== 0 && (minutes !== null || role === 'other' || !measuredRoles[role]);
+    return minutes !== null || role === 'other' || !measuredRoles[role];
   });
 }
 
@@ -1370,8 +1427,11 @@ function displayedQuotaState(acc) {
   // Antigravity card-level background/status follows Gemini only. Claude keeps
   // its independent section lock without dimming or marking the whole card.
   // When Gemini windows are absent, do NOT fall back to Claude windows; return pending.
-  if (getProviderKey(acc && acc.provider) === 'antigravity') {
+  var pKey = getProviderKey(acc && acc.provider);
+  if (pKey === 'antigravity') {
     wins = wins.filter(function(w) { return /gemini/i.test(String(w && w.name || '')); });
+  } else if (pKey === 'codex') {
+    wins = codexAccountStatusWindows(acc);
   }
   var hasValue = false, minRemaining = null, shortRemaining = null, longRemaining = null;
   for (var i = 0; i < wins.length; i++) {
@@ -1641,7 +1701,9 @@ function computeAdaptivePollMs(nextPollHintMs, accounts) {
   for (var j = 0; j < accs.length; j++) {
     var resetAcc = accs[j];
     if (!resetAcc || isOpDisabled(resetAcc.operational)) continue;
-    var wins = displayedQuotaWindows(resetAcc);
+    var wins = getProviderKey(resetAcc.provider) === 'codex'
+      ? codexAccountStatusWindows(resetAcc)
+      : displayedQuotaWindows(resetAcc);
     for (var k = 0; k < wins.length; k++) {
       var w = wins[k];
       if (effectiveUsed(w) !== 100) continue;
@@ -2531,8 +2593,15 @@ function groupQuotaWindows(windows, provider) {
       group = 'claude';
       if (kind) { add('claude', t('grp.claude'), kind, w); return; }
     } else if (key === 'codex') {
-      var role = codexWindowRole(w);
-      kind = role === 'long' ? 'secondary' : (role === 'short' ? 'primary' : null);
+      if (isCodexAccountWindow(w)) {
+        var role = codexWindowRole(w);
+        kind = role === 'long' ? 'secondary' : (role === 'short' ? 'primary' : null);
+      } else {
+        kind = codexScopedWindowKind(w);
+        if (kind && seen['limits|' + kind]) {
+          kind = kind + '#' + i;
+        }
+      }
       group = 'limits';
     } else {
       kind = /secondary|weekly/i.test(low)||Number(w.window_minutes)===10080 ? 'secondary' :
@@ -2550,17 +2619,27 @@ function groupQuotaWindows(windows, provider) {
 }
 
 function quotaKindLabel(kind) {
-  var weekly = t('q.weekly'), five = t('q.fiveHour');
+  var base = String(kind || '').replace(/#\d+$/, '');
+  var weekly = t('q.weekly'), five = t('q.fiveHour'), daily = t('q.daily');
   var labels = {
     'gemini-weekly':weekly, 'gemini-five-hour':five,
     'claude-weekly':weekly, 'claude-five-hour':five,
     secondary:weekly, primary:five,
     weekly:weekly, 'five-hour':five,
+    'imagegen-five-hour':'GPT Image · '+five, 'imagegen-daily':'GPT Image · '+daily,
+    'imagegen-weekly':'GPT Image · '+weekly, imagegen:'GPT Image',
+    'code-review-five-hour':'Code Review · '+five, 'code-review-daily':'Code Review · '+daily,
+    'code-review-weekly':'Code Review · '+weekly, 'code-review':'Code Review',
     'weekly-opus':'Opus · '+weekly, 'weekly-sonnet':'Sonnet · '+weekly,
     'weekly-oauth-apps':t('q.oauthApps')+' · '+weekly, 'weekly-cowork':'Cowork · '+weekly,
     'weekly-sessions':'Sessions · '+weekly
   };
-  return labels[kind] || t('q.default');
+  return labels[base] || t('q.default');
+}
+function quotaItemLabel(item) {
+  var base = String(item && item.kind || '').replace(/#\d+$/, '');
+  if (base.indexOf('scoped:') === 0) return codexScopedWindowLabel(item && item.window);
+  return quotaKindLabel(base);
 }
 
 function lockedWindowInfo(acc, availability) {
@@ -2710,16 +2789,22 @@ function renderQuotaPercentages(group, provider, accountStatus) {
   var items = (group && Array.isArray(group.windows)) ? group.windows.slice() : [];
   var key = getProviderKey(provider);
   var order = key === 'codex'
-    ? { primary:0, secondary:1, unknown:9 }
-    : key === 'claude' ? { 'five-hour':0, weekly:1, 'weekly-opus':2, 'weekly-sonnet':3, 'weekly-oauth-apps':4, 'weekly-cowork':5, 'weekly-sessions':6, unknown:9 }
-    : { 'gemini-five-hour':0, 'gemini-weekly':1, 'claude-five-hour':2, 'claude-weekly':3, 'five-hour':4, weekly:5, unknown:9 };
+    ? { primary:0, secondary:1, 'imagegen-five-hour':2, 'imagegen-daily':3, 'imagegen-weekly':4, imagegen:5, 'code-review-five-hour':6, 'code-review-daily':7, 'code-review-weekly':8, 'code-review':9, unknown:99 }
+    : key === 'claude' ? { 'five-hour':0, weekly:1, 'weekly-opus':2, 'weekly-sonnet':3, 'weekly-oauth-apps':4, 'weekly-cowork':5, 'weekly-sessions':6, unknown:99 }
+    : { 'gemini-five-hour':0, 'gemini-weekly':1, 'claude-five-hour':2, 'claude-weekly':3, 'five-hour':4, weekly:5, unknown:99 };
+  var kindRank = function(k) {
+    var base = String(k || '').replace(/#\d+$/, '');
+    if (order[base] != null) return order[base];
+    if (base.indexOf('scoped:') === 0) return 10;
+    return 2;
+  };
   items.sort(function(a, b) {
-    return (order[a.kind] == null ? 2 : order[a.kind]) - (order[b.kind] == null ? 2 : order[b.kind]);
+    return kindRank(a.kind) - kindRank(b.kind);
   });
 
   var aria = (group.label || t('grp.default')) + ': ' + items.map(function(item) {
     var st = percentageState(item.window);
-    return t('q.leftAria', { label: quotaKindLabel(item.kind), v: st.remaining===null?t('st.unknown'):fmtPct(st.remaining) });
+    return t('q.leftAria', { label: quotaItemLabel(item), v: st.remaining===null?t('st.unknown'):fmtPct(st.remaining) });
   }).join(', ');
 
   var html = '<section class="quota-group" data-group-status="'+esc(accountStatus && accountStatus.key || 'unknown')+'" aria-label="'+esc(aria)+'"><div class="quota-values">';
@@ -2729,7 +2814,7 @@ function renderQuotaPercentages(group, provider, accountStatus) {
     var unknown = st.remaining === null;
     var locked = st.remaining !== null && st.remaining <= 0;
     var family = String(item.kind || '').indexOf('gemini-') === 0 ? t('ag.name')+' · ' : (String(item.kind || '').indexOf('claude-') === 0 ? 'Claude · ' : '');
-    var label = family + quotaKindLabel(item.kind);
+    var label = family + quotaItemLabel(item);
     html += '<div class="quota-value-row'+(locked?' is-locked':'')+'" data-kind="'+esc(item.kind)+'">'+
       '<span class="quota-value-label">'+esc(label)+'</span>'+
       '<span class="quota-value-number" data-window-name="'+esc(String(item.window.name||item.window.kind||''))+'" data-window-role="value" style="color:'+st.color+';" aria-label="'+esc(t('q.leftAria', { label: label, v: unknown?t('st.unknown'):fmtPct(st.remaining) }))+'">'+esc(unknown?'—':(locked?t('q.locked'):fmtPct(st.remaining)))+'</span>'+
@@ -2953,13 +3038,21 @@ function renderAccounts(accounts) {
       lockEl.className = 'quota-group';
       lockEl.innerHTML = lockHTML;
       quotaBody.appendChild(lockEl);
-      // Keep model-specific Claude weekly quotas visible even while the account is locked.
+      // Keep model-specific Claude weekly quotas and feature-scoped Codex quotas
+      // (e.g. GPT Image) visible even while the account-wide window is locked.
       if (pKey === 'claude') {
         var modelWindows = windows.filter(function(w) { return /^weekly-/.test(String(w.name || '').toLowerCase()); });
         if (modelWindows.length) {
           var modelQuotaEl = document.createElement('div');
           modelQuotaEl.innerHTML = renderQuotaGroups(modelWindows, acc.provider, canon);
           quotaBody.appendChild(modelQuotaEl);
+        }
+      } else if (pKey === 'codex') {
+        var scopedWindows = windows.filter(function(w) { return !isCodexAccountWindow(w); });
+        if (scopedWindows.length) {
+          var scopedQuotaEl = document.createElement('div');
+          scopedQuotaEl.innerHTML = renderQuotaGroups(scopedWindows, acc.provider, canon);
+          quotaBody.appendChild(scopedQuotaEl);
         }
       }
     } else if (windows.length > 0 && (canon.key !== 'error' || hasMeasuredWindow)) {

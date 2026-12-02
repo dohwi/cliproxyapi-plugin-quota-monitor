@@ -66,6 +66,7 @@ func Build(accounts []quotamonitor.AccountQuota, snapshotStale bool) []Summary {
 			}
 			opExhaust := quotamonitor.ParseOperationalQuotaExhaustion(account.Operational)
 			opUnavailable := account.Operational != nil && account.Operational.Unavailable != nil && *account.Operational.Unavailable
+			codexScopedOnly := spec[0] == "codex" && quotamonitor.IsCodexScopedOperationalBlock(account)
 			for _, window := range windows {
 				name, family, ok := overviewWindow(window, spec[0])
 				if !ok || family != spec[1] {
@@ -73,7 +74,7 @@ func Build(accounts []quotamonitor.AccountQuota, snapshotStale bool) []Summary {
 				}
 				names[name] = true
 				value := overviewWindowRemaining(window)
-				if opExhaust.Exhausted &&
+				if !codexScopedOnly && opExhaust.Exhausted &&
 					(opUnavailable || (opExhaust.ResetAt != nil && window.ResetAt != nil)) &&
 					opExhaust.MatchesWindow(window, family, spec[0] == "antigravity") {
 					zero := 0.0
@@ -196,13 +197,19 @@ func overviewWindow(w quotamonitor.QuotaWindow, provider string) (name, family s
 	}
 	family = provider
 	if provider == "codex" {
+		if !quotamonitor.IsCodexAccountWindow(w) {
+			return "", "", false
+		}
 		if kind := quotamonitor.CodexWindowKind(w); kind != "" {
 			return kind, "gpt", true
 		}
-		if w.WindowMinutes != nil && *w.WindowMinutes > 0 {
+		// Exclude bare 1440m (daily GPT Image heuristic; no confirmed Codex plan
+		// uses a 24h top-level account rate_limit) while keeping non-standard
+		// top-level plan periods such as 60m.
+		if w.WindowMinutes != nil && *w.WindowMinutes > 0 && *w.WindowMinutes != 1440 {
 			return "window-" + strconv.Itoa(*w.WindowMinutes) + "m", "gpt", true
 		}
-		return "other", "gpt", true
+		return "", "", false
 	}
 	if provider == "antigravity" {
 		switch {

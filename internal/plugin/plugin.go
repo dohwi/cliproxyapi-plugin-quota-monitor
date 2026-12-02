@@ -142,19 +142,23 @@ func classifyAccountTier(a quotamonitor.AccountQuota, isCurrent bool) probeTier 
 	}
 
 	// Auth error or permanently unavailable → slow tier.
+	isAG := strings.EqualFold(strings.TrimSpace(a.Provider), "antigravity")
+	isClaude := strings.EqualFold(strings.TrimSpace(a.Provider), "claude")
+	isCodex := strings.EqualFold(strings.TrimSpace(a.Provider), "codex")
+	codexScopedOnlyBlock := isCodex && quotamonitor.IsCodexScopedOperationalBlock(a)
 	if a.ErrorKind == "auth" {
 		return tierExhausted
 	}
-	if op != nil && op.Unavailable != nil && *op.Unavailable {
+	if op != nil && op.Unavailable != nil && *op.Unavailable && !codexScopedOnlyBlock {
 		return tierExhausted
 	}
 
 	// Weekly (long-window) exhausted → slow.
-	isAG := strings.EqualFold(strings.TrimSpace(a.Provider), "antigravity")
-	isClaude := strings.EqualFold(strings.TrimSpace(a.Provider), "claude")
-	isCodex := strings.EqualFold(strings.TrimSpace(a.Provider), "codex")
 	for _, w := range a.Windows {
 		if isClaude && (isClaudeBillingWindow(w) || isClaudeModelScopedWindow(w)) {
+			continue
+		}
+		if isCodex && quotamonitor.IsCodexFeatureScopedWindow(w) {
 			continue
 		}
 		minutes := 0
@@ -189,15 +193,18 @@ func classifyAccountTier(a quotamonitor.AccountQuota, isCurrent bool) probeTier 
 	}
 
 	// Retry-after set (short-window rate limit).
-	if a.RetryAfter != nil && *a.RetryAfter > 0 {
+	if a.RetryAfter != nil && *a.RetryAfter > 0 && !codexScopedOnlyBlock {
 		return tierShortLimited
 	}
-	if op != nil && op.NextRetryAfter != nil && now().Before(*op.NextRetryAfter) {
+	if op != nil && op.NextRetryAfter != nil && now().Before(*op.NextRetryAfter) && !codexScopedOnlyBlock {
 		return tierShortLimited
 	}
 	// Short-window exhausted.
 	for _, w := range a.Windows {
 		if isClaude && (isClaudeBillingWindow(w) || isClaudeModelScopedWindow(w)) {
+			continue
+		}
+		if isCodex && quotamonitor.IsCodexFeatureScopedWindow(w) {
 			continue
 		}
 		minutes := 0
@@ -237,9 +244,14 @@ func classifyAccountTier(a quotamonitor.AccountQuota, isCurrent bool) probeTier 
 		return tierCurrent
 	}
 
-	// Healthy with known windows.
+	// Healthy with known windows. For Codex, require at least one measured
+	// top-level account-slot window (including non-standard plan durations like
+	// 60m) so a feature-only or metadata-only passive observation stays in
+	// tierUnknown rather than being classified as healthy known.
 	if a.Status == quotamonitor.StatusKnown && len(a.Windows) > 0 {
-		return tierHealthy
+		if !isCodex || quotamonitor.HasMeasuredCodexRateLimitWindow(a.Windows) {
+			return tierHealthy
+		}
 	}
 
 	// Unknown or no data.
@@ -261,7 +273,11 @@ func nextAccountProbeDue(a quotamonitor.AccountQuota, isCurrent bool, attemptedA
 	if a.LastSuccessAt != nil {
 		observedAt = *a.LastSuccessAt
 	}
+	isCodex := strings.EqualFold(strings.TrimSpace(a.Provider), "codex")
 	for _, w := range a.Windows {
+		if isCodex && quotamonitor.IsCodexFeatureScopedWindow(w) {
+			continue
+		}
 		exhausted := (w.LimitReached != nil && *w.LimitReached) ||
 			(w.Allowed != nil && !*w.Allowed) ||
 			(w.RemainingPercent != nil && *w.RemainingPercent <= 0) ||
@@ -1096,15 +1112,22 @@ func isAccountRoutableHealthy(a quotamonitor.AccountQuota) bool {
 	if quotamonitor.AccountDisabled(a) {
 		return false
 	}
+	isAG := strings.EqualFold(strings.TrimSpace(a.Provider), "antigravity")
+	isClaude := strings.EqualFold(strings.TrimSpace(a.Provider), "claude")
+	isCodex := strings.EqualFold(strings.TrimSpace(a.Provider), "codex")
+	codexScopedOnlyBlock := isCodex && quotamonitor.IsCodexScopedOperationalBlock(a)
 	if a.Operational != nil {
-		if a.Operational.Unavailable != nil && *a.Operational.Unavailable {
+		if a.Operational.Unavailable != nil && *a.Operational.Unavailable && !codexScopedOnlyBlock {
 			return false
 		}
 		opStatus := strings.ToLower(strings.TrimSpace(a.Operational.Status))
-		if opStatus == "error" || opStatus == "disabled" || opStatus == "unavailable" || opStatus == "limited" {
+		if opStatus == "disabled" {
 			return false
 		}
-		if a.Operational.NextRetryAfter != nil && now().Before(*a.Operational.NextRetryAfter) {
+		if (opStatus == "error" || opStatus == "unavailable" || opStatus == "limited") && !codexScopedOnlyBlock {
+			return false
+		}
+		if a.Operational.NextRetryAfter != nil && now().Before(*a.Operational.NextRetryAfter) && !codexScopedOnlyBlock {
 			return false
 		}
 	}
@@ -1114,11 +1137,14 @@ func isAccountRoutableHealthy(a quotamonitor.AccountQuota) bool {
 	// For routing and current-account eligibility:
 	// Any quota exhaustion (short 5h limit or weekly secondary) disqualifies the account.
 	// For Antigravity, whole-account availability derives exclusively from Gemini windows.
-	isAG := strings.EqualFold(strings.TrimSpace(a.Provider), "antigravity")
-	isClaude := strings.EqualFold(strings.TrimSpace(a.Provider), "claude")
+	// For Codex, feature-scoped windows (e.g. GPT Image or code review) do not disqualify
+	// the account's general chat/coding eligibility.
 	for _, w := range a.Windows {
 		name := strings.ToLower(w.Name)
 		if isClaude && (isClaudeBillingWindow(w) || isClaudeModelScopedWindow(w)) {
+			continue
+		}
+		if isCodex && quotamonitor.IsCodexFeatureScopedWindow(w) {
 			continue
 		}
 		if isAG && !strings.Contains(name, "gemini") {
@@ -1276,11 +1302,16 @@ func sanitizeAccountsWithSelection(in []quotamonitor.AccountQuota, currentByProv
 			x.ClaudeSupported = &supported
 		}
 		x.Windows = quotamonitor.FilterAntigravityUnsupportedWindows(a, a.Windows)
+		isCodex := strings.EqualFold(strings.TrimSpace(a.Provider), "codex")
+		codexScopedOnly := isCodex && quotamonitor.IsCodexScopedOperationalRejection(a)
 		if a.Operational != nil && a.Operational.Unavailable != nil && *a.Operational.Unavailable {
 			opExhaust := quotamonitor.ParseOperationalQuotaExhaustion(a.Operational)
-			if opExhaust.Exhausted {
+			if opExhaust.Exhausted && !codexScopedOnly {
 				isAG := strings.EqualFold(strings.TrimSpace(a.Provider), "antigravity")
 				for j := range x.Windows {
+					if isCodex && !quotamonitor.IsCodexAccountWindow(x.Windows[j]) {
+						continue
+					}
 					family := ""
 					if isAG {
 						low := strings.ToLower(x.Windows[j].Name)
@@ -1298,10 +1329,21 @@ func sanitizeAccountsWithSelection(in []quotamonitor.AccountQuota, currentByProv
 			}
 		}
 		if a.Operational != nil {
+			opUnavailable := a.Operational.Unavailable
+			opStatus := a.Operational.Status
+			// When the host's unavailable/limited/429 state is verified to stem
+			// solely from a feature-scoped Codex limit (e.g. GPT Image 429),
+			// expose account-level display operational state as active so the
+			// dashboard keeps stale/pending/active account status accurate.
+			if codexScopedOnly && !quotamonitor.AccountDisabled(a) {
+				f := false
+				opUnavailable = &f
+				opStatus = "active"
+			}
 			x.Operational = &safeOperational{
 				Disabled:    a.Operational.Disabled,
-				Unavailable: a.Operational.Unavailable,
-				Status:      a.Operational.Status,
+				Unavailable: opUnavailable,
+				Status:      opStatus,
 				AccountType: a.Operational.AccountType,
 			}
 			if a.Operational.RecentRequestCount > 0 {
@@ -2244,11 +2286,19 @@ func probeAccountsProgressive(ctx context.Context, client *quotamonitor.Client, 
 			}
 		}
 		cancel()
-		if err == nil && (quotamonitor.HasMeasuredQuotaWindow(wins) || len(claudeAbsent) > 0) {
+		hasMeasured := quotamonitor.HasMeasuredQuotaWindow(wins) || len(claudeAbsent) > 0
+		if strings.EqualFold(a.Provider, "codex") {
+			hasMeasured = quotamonitor.HasMeasuredCodexRateLimitWindow(wins)
+		}
+		if err == nil && hasMeasured {
 			attempt.LastSuccess = now()
 			anchorWindowResets(wins, attempt.LastSuccess)
 			if strings.EqualFold(a.Provider, "codex") {
 				a.Windows = mergeCodexWindows(a.Windows, wins)
+				a.ScopedObservedAt = clonePtr(&attempt.LastSuccess)
+				if !quotamonitor.HasExhaustedCodexScopeWindow(a.Windows, a.ActiveLimit) {
+					a.ActiveLimit = ""
+				}
 			} else if strings.EqualFold(a.Provider, "claude") {
 				// Only explicit null clears a base window. A later measured value
 				// can restore it; missing data or a failed probe cannot.
@@ -2263,6 +2313,22 @@ func probeAccountsProgressive(ctx context.Context, client *quotamonitor.Client, 
 			a.FetchedAt = attempt.LastSuccess
 			a.Stale, a.Error, a.ErrorKind, a.RetryAfter = false, "", "", nil
 			reconcileOperationalAfterProbe(a, now())
+		} else if err == nil && strings.EqualFold(a.Provider, "codex") && quotamonitor.HasMeasuredQuotaWindow(wins) {
+			// HTTP 200 WHAM returned rate_limit: null with only additional_rate_limits.
+			// Refresh scoped feature windows without falsifying account-wide probe
+			// success, LastSuccessAt, or operational recovery. Crucially, when no
+			// prior account-wide 5h/7d exists yet, keep StatusUnknown (not StatusError)
+			// so a healthy account is not penalized as 0% unusable in fleet availability.
+			scopedAt := now()
+			anchorWindowResets(wins, scopedAt)
+			a.Windows = mergeCodexScopedOnly(a.Windows, wins)
+			a.ScopedObservedAt = clonePtr(&scopedAt)
+			hasRetainedAccountQuota := quotamonitor.HasMeasuredCodexAccountWindow(a.Windows) || a.LastSuccessAt != nil
+			if hasRetainedAccountQuota {
+				a.Status, a.Stale, a.Error, a.ErrorKind = quotamonitor.StatusStale, true, "quota lookup failed", "active"
+			} else {
+				a.Status, a.Stale, a.Error, a.ErrorKind = quotamonitor.StatusUnknown, false, "", ""
+			}
 		} else {
 			a.ErrorKind = "active"
 			var ae *quotamonitor.APICallError
@@ -2271,7 +2337,11 @@ func probeAccountsProgressive(ctx context.Context, client *quotamonitor.Client, 
 			}
 			// Account-local failure: keep last-good values and mark only this
 			// account stale/error. No global or sibling stale propagation.
-			if len(a.Windows) > 0 || a.LastSuccessAt != nil {
+			hasRetainedAccountQuota := len(a.Windows) > 0 || a.LastSuccessAt != nil
+			if strings.EqualFold(a.Provider, "codex") {
+				hasRetainedAccountQuota = quotamonitor.HasMeasuredCodexAccountWindow(a.Windows) || a.LastSuccessAt != nil
+			}
+			if hasRetainedAccountQuota {
 				a.Status, a.Stale, a.Error = quotamonitor.StatusStale, true, "quota lookup failed"
 			} else {
 				a.Status, a.Error = quotamonitor.StatusError, "quota lookup failed"
@@ -2361,6 +2431,9 @@ func reconcileOperationalAfterProbe(a *quotamonitor.AccountQuota, nowTime time.T
 	opExhaustActive := opExhaust.Exhausted &&
 		a.Operational.Unavailable != nil && *a.Operational.Unavailable &&
 		(opExhaust.ResetAt == nil || opExhaust.ResetAt.After(nowTime))
+	if isCodex && quotamonitor.IsCodexScopedOperationalBlock(*a) {
+		opExhaustActive = false
+	}
 	opFamily := ""
 	if isAG {
 		opFamily = "gemini"
@@ -2406,18 +2479,33 @@ func applyLastGoodWindows(accounts, previous []quotamonitor.AccountQuota) []quot
 	}
 	for i := range accounts {
 		a := &accounts[i]
+		isCodex := strings.EqualFold(a.Provider, "codex")
 		if p, ok := retained[a.AccountKey]; ok {
 			confirmed := (p.Source == "active" || p.Source == "both") && p.LastSuccessAt != nil
 			retainActive := confirmed && (a.ObservedAt == nil || !a.ObservedAt.After(*p.LastSuccessAt) || a.Stale)
 			anchorAccountResets(&p)
 			anchorAccountResets(a)
-			isCodex := strings.EqualFold(a.Provider, "codex")
+			freshActiveLimit := a.ActiveLimit
+			ignoreIncomingScoped := isCodex && !retainActive && p.ScopedObservedAt != nil &&
+				(a.ObservedAt == nil || !a.ObservedAt.After(*p.ScopedObservedAt))
+			incomingHasScoped := isCodex && !ignoreIncomingScoped && slices.ContainsFunc(a.Windows, func(w quotamonitor.QuotaWindow) bool {
+				return !quotamonitor.IsCodexAccountWindow(w) && quotamonitor.HasMeasuredQuotaWindow([]quotamonitor.QuotaWindow{w})
+			})
 			mergeFields := mergeWindowFields
 			if isCodex {
-				// Only a confirmed active response establishes that a sibling is
-				// absent. A passive observation may simply omit its headers.
+				// Only a confirmed active response establishes that a sibling or
+				// scoped feature window is absent. A passive observation may omit headers.
+				refTime := now()
+				if latest := latestCodexRefTime(*a, p); latest.After(refTime) {
+					refTime = latest
+				}
 				mergeFields = func(previous, fresh []quotamonitor.QuotaWindow) []quotamonitor.QuotaWindow {
-					return mergeCodexWindowFields(previous, fresh, retainActive)
+					if ignoreIncomingScoped {
+						fresh = slices.DeleteFunc(slices.Clone(fresh), func(w quotamonitor.QuotaWindow) bool {
+							return !quotamonitor.IsCodexAccountWindow(w)
+						})
+					}
+					return mergeCodexWindowFieldsAt(previous, fresh, retainActive, refTime)
 				}
 			}
 			if strings.EqualFold(a.Provider, "claude") {
@@ -2428,6 +2516,16 @@ func applyLastGoodWindows(accounts, previous []quotamonitor.AccountQuota) []quot
 				}
 			}
 			hadFreshPassiveWindows := len(a.Windows) > 0
+			if isCodex {
+				hadFreshPassiveWindows = quotamonitor.HasMeasuredCodexAccountWindow(a.Windows)
+				if !hadFreshPassiveWindows && !quotamonitor.HasMeasuredCodexAccountWindow(p.Windows) {
+					// Allow non-standard account-only fixtures (e.g. 60m-only) to
+					// update when no standard 5h/7d window exists yet.
+					hadFreshPassiveWindows = slices.ContainsFunc(stripBarePassiveDailyCodexWindows(a.Windows), func(w quotamonitor.QuotaWindow) bool {
+						return quotamonitor.IsCodexAccountWindow(w) && quotamonitor.HasMeasuredQuotaWindow([]quotamonitor.QuotaWindow{w})
+					})
+				}
+			}
 			if retainActive {
 				// Fill missing fields, but never replace a confirmed value with an
 				// older passive signal merely because auth-files was fetched later.
@@ -2474,6 +2572,14 @@ func applyLastGoodWindows(accounts, previous []quotamonitor.AccountQuota) []quot
 			} else {
 				a.Windows = mergeFields(p.Windows, a.Windows)
 			}
+			// Track scoped observation timestamp independently of account LastSuccessAt.
+			if isCodex {
+				if incomingHasScoped && !retainActive && a.ObservedAt != nil {
+					a.ScopedObservedAt = clonePtr(a.ObservedAt)
+				} else {
+					a.ScopedObservedAt = clonePtr(p.ScopedObservedAt)
+				}
+			}
 			freshPassiveValid := !retainActive && hadFreshPassiveWindows &&
 				a.Status == quotamonitor.StatusKnown && !a.Stale &&
 				a.ObservedAt != nil && (p.LastSuccessAt == nil || a.ObservedAt.After(*p.LastSuccessAt))
@@ -2481,6 +2587,15 @@ func applyLastGoodWindows(accounts, previous []quotamonitor.AccountQuota) []quot
 				a.Status, a.Stale, a.Error, a.ErrorKind = p.Status, p.Stale, p.Error, p.ErrorKind
 				a.Source, a.LastSuccessAt, a.ObservedAt = p.Source, p.LastSuccessAt, p.ObservedAt
 				a.RetryAfter, a.ActiveLimit = p.RetryAfter, p.ActiveLimit
+				if isCodex && ((incomingHasScoped && !retainActive) || (retainActive && a.ActiveLimit == "")) {
+					if quotamonitor.HasExhaustedCodexScopeWindow(a.Windows, freshActiveLimit) {
+						a.ActiveLimit = freshActiveLimit
+					} else if incomingHasScoped && !retainActive {
+						if _, activeIsAccount := quotamonitor.CodexActiveLimitScope(freshActiveLimit); !activeIsAccount {
+							a.ActiveLimit = freshActiveLimit
+						}
+					}
+				}
 			} else {
 				if a.Source == "" && p.Source != "" {
 					a.Source = "both"
@@ -2521,6 +2636,29 @@ func applyLastGoodWindows(accounts, previous []quotamonitor.AccountQuota) []quot
 			}
 			if a.LastUsedAt == nil && p.LastUsedAt != nil {
 				a.LastUsedAt = clonePtr(p.LastUsedAt)
+			}
+		} else if isCodex {
+			// First observation (no previous state): strip bare passive 1440m
+			// daily feature windows, anchor/evict already-expired scoped rows
+			// against now(), enforce the scoped window cap, and initialize
+			// ScopedObservedAt so a later older passive snapshot cannot roll back.
+			anchorAccountResets(a)
+			a.Windows = stripBarePassiveDailyCodexWindows(a.Windows)
+			refTime := now()
+			if a.ObservedAt != nil && a.ObservedAt.After(refTime) {
+				refTime = *a.ObservedAt
+			}
+			a.Windows = slices.DeleteFunc(a.Windows, func(w quotamonitor.QuotaWindow) bool {
+				return !quotamonitor.IsCodexAccountWindow(w) && w.ResetAt != nil && !w.ResetAt.After(refTime)
+			})
+			a.Windows = capCodexScopedWindows(a.Windows, a.Windows)
+			if a.ObservedAt != nil && slices.ContainsFunc(a.Windows, func(w quotamonitor.QuotaWindow) bool {
+				return !quotamonitor.IsCodexAccountWindow(w) && quotamonitor.HasMeasuredQuotaWindow([]quotamonitor.QuotaWindow{w})
+			}) {
+				a.ScopedObservedAt = clonePtr(a.ObservedAt)
+			}
+			if len(a.Windows) == 0 && a.Status == quotamonitor.StatusKnown {
+				a.Status = quotamonitor.StatusUnknown
 			}
 		}
 	}
@@ -2729,6 +2867,18 @@ func omitClaudeAbsentWindows(windows []quotamonitor.QuotaWindow, absent []string
 	})
 }
 
+const maxCodexScopedWindows = 32
+
+func latestCodexRefTime(a, p quotamonitor.AccountQuota) time.Time {
+	var best time.Time
+	for _, ts := range []*time.Time{a.ObservedAt, a.LastSuccessAt, p.ObservedAt, p.LastSuccessAt} {
+		if ts != nil && ts.After(best) {
+			best = *ts
+		}
+	}
+	return best
+}
+
 func codexMergeKey(w quotamonitor.QuotaWindow) string {
 	if quotamonitor.IsCodexAccountWindow(w) {
 		if kind := quotamonitor.CodexWindowKind(w); kind != "" {
@@ -2737,8 +2887,87 @@ func codexMergeKey(w quotamonitor.QuotaWindow) string {
 		if w.WindowMinutes != nil {
 			return fmt.Sprintf("codex:period:%d", *w.WindowMinutes)
 		}
+		return canonicalWindowKey(w)
 	}
-	return canonicalWindowKey(w)
+	return quotamonitor.CodexScopedWindowKey(w)
+}
+
+func capCodexScopedWindows(windows []quotamonitor.QuotaWindow, fresh []quotamonitor.QuotaWindow) []quotamonitor.QuotaWindow {
+	scopedCount := 0
+	for _, w := range windows {
+		if !quotamonitor.IsCodexAccountWindow(w) {
+			scopedCount++
+		}
+	}
+	if scopedCount <= maxCodexScopedWindows {
+		return windows
+	}
+	freshKeys := make(map[string]struct{}, len(fresh))
+	for _, w := range fresh {
+		if !quotamonitor.IsCodexAccountWindow(w) {
+			freshKeys[codexMergeKey(w)] = struct{}{}
+		}
+	}
+	out := make([]quotamonitor.QuotaWindow, 0, len(windows))
+	keptFresh := 0
+	for _, w := range windows {
+		if quotamonitor.IsCodexAccountWindow(w) {
+			out = append(out, w)
+			continue
+		}
+		if _, ok := freshKeys[codexMergeKey(w)]; ok && keptFresh < maxCodexScopedWindows {
+			out = append(out, w)
+			keptFresh++
+		}
+	}
+	kept := keptFresh
+	for _, w := range windows {
+		if quotamonitor.IsCodexAccountWindow(w) {
+			continue
+		}
+		if _, ok := freshKeys[codexMergeKey(w)]; ok {
+			continue
+		}
+		if kept >= maxCodexScopedWindows {
+			break
+		}
+		out = append(out, w)
+		kept++
+	}
+	return out
+}
+
+func mergeCodexScopedOnly(existing, incoming []quotamonitor.QuotaWindow) []quotamonitor.QuotaWindow {
+	accountWins := make([]quotamonitor.QuotaWindow, 0, len(existing))
+	prevScoped := make([]quotamonitor.QuotaWindow, 0, len(existing))
+	for _, w := range existing {
+		if quotamonitor.IsCodexAccountWindow(w) {
+			accountWins = append(accountWins, w)
+		} else {
+			prevScoped = append(prevScoped, w)
+		}
+	}
+	freshScoped := make([]quotamonitor.QuotaWindow, 0, len(incoming))
+	for _, w := range incoming {
+		if !quotamonitor.IsCodexAccountWindow(w) {
+			freshScoped = append(freshScoped, w)
+		}
+	}
+	if len(freshScoped) == 0 {
+		return existing
+	}
+	// Authoritative WHAM additional_rate_limits replaces previous scoped inventory.
+	freshKeys := make(map[string]struct{}, len(freshScoped))
+	for _, w := range freshScoped {
+		freshKeys[codexMergeKey(w)] = struct{}{}
+	}
+	keptPrev := slices.DeleteFunc(prevScoped, func(w quotamonitor.QuotaWindow) bool {
+		_, ok := freshKeys[codexMergeKey(w)]
+		return !ok
+	})
+	mergedScoped := mergeWindowsByKey(keptPrev, freshScoped, codexMergeKey)
+	out := append(accountWins, mergedScoped...)
+	return capCodexScopedWindows(out, freshScoped)
 }
 
 func canonicalWindows(in []quotamonitor.QuotaWindow, windowKey func(quotamonitor.QuotaWindow) string) []quotamonitor.QuotaWindow {
@@ -2759,23 +2988,61 @@ func mergeWindowFields(previous, fresh []quotamonitor.QuotaWindow) []quotamonito
 	return mergeWindowFieldsByKey(previous, fresh, canonicalWindowKey)
 }
 
-// A confirmed active weekly-only response supersedes an older short limit.
-// Passive snapshots may omit a header, so only a positional conflict (the
-// same slot now has a different measured period) proves an old row invalid.
+// A confirmed active weekly-only response supersedes an older short limit, and
+// its additional_rate_limits inventory supersedes previously cached scoped rows.
+// Passive snapshots may omit headers, so non-standard bare passive durations
+// (such as a 1440m feature slot without x-codex-active-limit) are dropped rather
+// than allowed to evict or hijack account-wide 5h/weekly windows.
 func prepareCodexMerge(previous, fresh []quotamonitor.QuotaWindow, confirmedActive bool) ([]quotamonitor.QuotaWindow, []quotamonitor.QuotaWindow) {
+	return prepareCodexMergeAt(previous, fresh, confirmedActive, time.Time{})
+}
+
+const codexDailyFeatureWindowMinutes = 1440
+
+func stripBarePassiveDailyCodexWindows(windows []quotamonitor.QuotaWindow) []quotamonitor.QuotaWindow {
+	return slices.DeleteFunc(slices.Clone(windows), func(w quotamonitor.QuotaWindow) bool {
+		return quotamonitor.IsCodexAccountWindow(w) && w.WindowMinutes != nil && *w.WindowMinutes == codexDailyFeatureWindowMinutes
+	})
+}
+
+func prepareCodexMergeAt(previous, fresh []quotamonitor.QuotaWindow, confirmedActive bool, refTime time.Time) ([]quotamonitor.QuotaWindow, []quotamonitor.QuotaWindow) {
 	fresh = quotamonitor.DistinctCodexWindows(fresh)
+	if !confirmedActive {
+		// Unconfirmed passive bare account slots with non-standard durations:
+		// always drop 1440m (daily GPT Image window lacking x-codex-active-limit),
+		// and drop any other non-standard duration if previous already has a
+		// confirmed standard 5h/weekly window in the same slot. Non-standard-only
+		// accounts (e.g. 60m-only fixtures) continue updating normally.
+		fresh = slices.DeleteFunc(slices.Clone(fresh), func(w quotamonitor.QuotaWindow) bool {
+			if !quotamonitor.IsCodexAccountWindow(w) || w.WindowMinutes == nil || quotamonitor.CodexWindowKind(w) != "" {
+				return false
+			}
+			if *w.WindowMinutes == codexDailyFeatureWindowMinutes {
+				return true
+			}
+			for _, old := range previous {
+				if quotamonitor.IsCodexAccountWindow(old) && quotamonitor.CodexWindowKind(old) != "" && quotamonitor.SameCodexWindowSlot(w, old) {
+					return true
+				}
+			}
+			return false
+		})
+	}
 	measuredWeekly := slices.ContainsFunc(fresh, func(w quotamonitor.QuotaWindow) bool {
 		return quotamonitor.IsCodexAccountWindow(w) && w.WindowMinutes != nil && quotamonitor.CodexWindowKind(w) == quotamonitor.CodexWeekly
 	})
 	fresh = slices.Clone(fresh)
 	for i, w := range fresh {
-		if w.WindowMinutes != nil {
+		if w.WindowMinutes != nil || !quotamonitor.IsCodexAccountWindow(w) {
 			continue
 		}
 		// A header or partial response can update a slot without its duration.
-		// Prefer the last measured period of that slot over its positional label.
+		// Prefer the last measured standard 5h/weekly period of that slot over
+		// its positional label, never a non-standard duration.
 		for _, old := range previous {
-			if old.WindowMinutes != nil && *old.WindowMinutes > 0 && quotamonitor.SameCodexWindowSlot(old, w) && quotamonitor.CodexWindowKind(old) != quotamonitor.CodexWindowKind(w) {
+			if old.WindowMinutes != nil && *old.WindowMinutes > 0 &&
+				quotamonitor.IsCodexAccountWindow(old) && quotamonitor.CodexWindowKind(old) != "" &&
+				quotamonitor.SameCodexWindowSlot(old, w) && quotamonitor.CodexWindowKind(old) != quotamonitor.CodexWindowKind(w) {
 				fresh[i].WindowMinutes = old.WindowMinutes
 				break
 			}
@@ -2785,8 +3052,24 @@ func prepareCodexMerge(previous, fresh []quotamonitor.QuotaWindow, confirmedActi
 	hasShort := slices.ContainsFunc(fresh, func(w quotamonitor.QuotaWindow) bool {
 		return quotamonitor.IsCodexAccountWindow(w) && quotamonitor.CodexWindowKind(w) == quotamonitor.CodexFiveHour
 	})
+	freshScopedKeys := make(map[string]struct{}, len(fresh))
+	for _, w := range fresh {
+		if !quotamonitor.IsCodexAccountWindow(w) {
+			freshScopedKeys[codexMergeKey(w)] = struct{}{}
+		}
+	}
 	base := slices.DeleteFunc(quotamonitor.DistinctCodexWindows(previous), func(old quotamonitor.QuotaWindow) bool {
 		if !quotamonitor.IsCodexAccountWindow(old) {
+			_, inFresh := freshScopedKeys[codexMergeKey(old)]
+			if confirmedActive {
+				// Active WHAM additional_rate_limits is authoritative: drop
+				// scoped windows that no longer appear upstream.
+				return !inFresh
+			}
+			// Drop expired passive scoped windows once their reset has passed.
+			if !inFresh && old.ResetAt != nil && !refTime.IsZero() && !old.ResetAt.After(refTime) {
+				return true
+			}
 			return false
 		}
 		if confirmedActive && measuredWeekly && !hasShort && quotamonitor.CodexWindowKind(old) == quotamonitor.CodexFiveHour {
@@ -2809,13 +3092,17 @@ func prepareCodexMerge(previous, fresh []quotamonitor.QuotaWindow, confirmedActi
 }
 
 func mergeCodexWindowFields(previous, fresh []quotamonitor.QuotaWindow, confirmedActive bool) []quotamonitor.QuotaWindow {
-	previous, fresh = prepareCodexMerge(previous, fresh, confirmedActive)
-	return mergeWindowFieldsByKey(previous, fresh, codexMergeKey)
+	return mergeCodexWindowFieldsAt(previous, fresh, confirmedActive, time.Time{})
+}
+
+func mergeCodexWindowFieldsAt(previous, fresh []quotamonitor.QuotaWindow, confirmedActive bool, refTime time.Time) []quotamonitor.QuotaWindow {
+	previous, fresh = prepareCodexMergeAt(previous, fresh, confirmedActive, refTime)
+	return capCodexScopedWindows(mergeWindowFieldsByKey(previous, fresh, codexMergeKey), fresh)
 }
 
 func mergeCodexWindows(previous, fresh []quotamonitor.QuotaWindow) []quotamonitor.QuotaWindow {
-	previous, fresh = prepareCodexMerge(previous, fresh, true)
-	return mergeWindowsByKey(previous, fresh, codexMergeKey)
+	previous, fresh = prepareCodexMergeAt(previous, fresh, true, now())
+	return capCodexScopedWindows(mergeWindowsByKey(previous, fresh, codexMergeKey), fresh)
 }
 
 func mergeWindowFieldsByKey(previous, fresh []quotamonitor.QuotaWindow, windowKey func(quotamonitor.QuotaWindow) string) []quotamonitor.QuotaWindow {
@@ -2988,6 +3275,7 @@ func cloneAccounts(in []quotamonitor.AccountQuota) []quotamonitor.AccountQuota {
 	out := make([]quotamonitor.AccountQuota, len(in))
 	for i, a := range in {
 		a.ObservedAt, a.LastSuccessAt, a.LastUsedAt = clonePtr(a.ObservedAt), clonePtr(a.LastSuccessAt), clonePtr(a.LastUsedAt)
+		a.ScopedObservedAt = clonePtr(a.ScopedObservedAt)
 		a.RetryAfter = clonePtr(a.RetryAfter)
 		a.Credits, a.RawSignals = cloneStringMap(a.Credits), cloneStringMap(a.RawSignals)
 		a.ClaudeAbsentWindows = slices.Clone(a.ClaudeAbsentWindows)

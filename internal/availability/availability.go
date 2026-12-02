@@ -129,7 +129,9 @@ func antigravityFamilyWindows(a quotamonitor.AccountQuota) []quotamonitor.QuotaW
 // Such accounts stay in the fleet denominator at 0% so account counts never
 // fluctuate when an account fails or becomes unavailable.
 func accountIsUnusable(a quotamonitor.AccountQuota, windows, allFamilyWindows []quotamonitor.QuotaWindow, opExhaust quotamonitor.OperationalQuotaExhaustion) bool {
-	if a.Status == quotamonitor.StatusError || strings.EqualFold(strings.TrimSpace(a.ErrorKind), "auth") {
+	if a.Status == quotamonitor.StatusError ||
+		strings.EqualFold(strings.TrimSpace(a.ErrorKind), "auth") ||
+		quotamonitor.IsOperationalAuthError(a.Operational) {
 		return true
 	}
 	if a.Operational != nil && a.Operational.Unavailable != nil && *a.Operational.Unavailable {
@@ -234,15 +236,18 @@ func primarySecondaryAvailability(a quotamonitor.AccountQuota, primary, secondar
 		}
 	}
 	opExhaust := quotamonitor.ParseOperationalQuotaExhaustion(a.Operational)
-	if accountIsUnusable(a, considered, nil, opExhaust) {
+	scopedOnlyBlock := quotamonitor.IsCodexScopedOperationalRejection(a)
+	if !scopedOnlyBlock && accountIsUnusable(a, considered, nil, opExhaust) {
 		return availabilitySample{effective: 0, unusable: true}, true
 	}
-	primary = clampOperationallyExhaustedWindow(primary, a.Operational, opExhaust, "", false)
-	secondary = clampOperationallyExhaustedWindow(secondary, a.Operational, opExhaust, "", false)
+	if !scopedOnlyBlock {
+		primary = clampOperationallyExhaustedWindow(primary, a.Operational, opExhaust, "", false)
+		secondary = clampOperationallyExhaustedWindow(secondary, a.Operational, opExhaust, "", false)
+	}
 	if sample, ok := primarySecondarySample(primary, secondary); ok {
 		return sample, true
 	}
-	if a.Operational != nil && a.Operational.Unavailable != nil && *a.Operational.Unavailable && opExhaust.Exhausted {
+	if !scopedOnlyBlock && a.Operational != nil && a.Operational.Unavailable != nil && *a.Operational.Unavailable && opExhaust.Exhausted {
 		return availabilitySample{effective: 0, unusable: true}, true
 	}
 	return availabilitySample{}, false

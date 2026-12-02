@@ -226,6 +226,11 @@ type AccountQuota struct {
 	// ClaudeAbsentWindows records explicit OAuth nulls for the base 5h/7d slots.
 	// It suppresses last-good rows without exposing synthetic windows to clients.
 	ClaudeAbsentWindows []string `json:"-"`
+	// ScopedObservedAt tracks the latest timestamp when Codex feature-scoped
+	// windows (e.g. GPT Image from WHAM additional_rate_limits) were observed,
+	// independent of account-wide LastSuccessAt so older passive headers cannot
+	// overwrite newer feature-only active readings.
+	ScopedObservedAt *time.Time `json:"-"`
 
 	// Endpoint is a safe allowlisted enum (direct|warp1|warp2|unknown) derived
 	// from proxy_url in the raw auth file via EndpointResolver.
@@ -1494,8 +1499,16 @@ func whitelistSignals(provider string, in map[string]string) map[string]string {
 		return nil
 	}
 
-	// Deterministic sorting and capping at MaxSignalsCount (64)
-	sort.Strings(names)
+	// Deterministic sorting and capping at MaxSignalsCount (64).
+	// Prioritize core account-wide signals ahead of scoped feature headers so
+	// many x-codex-<feature>-* headers cannot evict x-codex-primary/secondary-*.
+	sort.Slice(names, func(i, j int) bool {
+		pi, pj := signalSortPriority(p, names[i]), signalSortPriority(p, names[j])
+		if pi != pj {
+			return pi < pj
+		}
+		return names[i] < names[j]
+	})
 	if len(names) > MaxSignalsCount {
 		names = names[:MaxSignalsCount]
 	}
@@ -1507,18 +1520,125 @@ func whitelistSignals(provider string, in map[string]string) map[string]string {
 	return out
 }
 
+func signalSortPriority(provider, name string) int {
+	if provider != "codex" {
+		return 0
+	}
+	switch name {
+	case "retry-after", "x-codex-plan-type", "x-codex-active-limit", "x-codex-allowed", "x-codex-limit-reached":
+		return 0
+	}
+	if strings.HasPrefix(name, "x-codex-primary-") || strings.HasPrefix(name, "x-codex-secondary-") || strings.HasPrefix(name, "x-codex-credits-") {
+		return 1
+	}
+	return 2
+}
+
+// codexSignalFieldMarkers lists header suffixes that actually produce a parsed
+// QuotaWindow in parseCodexSignals. Metadata-only headers like -limit-name are
+// intentionally excluded so a label-only header never suppresses bare remapping.
+var codexSignalFieldMarkers = []string{
+	"-over-secondary-limit-percent",
+	"-reset-after-seconds",
+	"-reset-at",
+	"-window-minutes",
+	"-used-percent",
+	"-remaining-percent",
+	"-limit-reached",
+	"-allowed",
+}
+
+// codexSignalsHasExplicitScope reports whether signals contains any active
+// (non-zero-minute) feature-scoped header whose canonical CodexWindowScope
+// matches targetScope (covering both x-codex-bengalfox-* and websocket
+// x-codex-additional-gpt-5-3-codex-spark-*). Explicitly disabled zero-minute
+// slots (e.g. x-codex-imagegen-secondary-window-minutes: 0) are ignored.
+func codexSignalsHasExplicitScope(signals map[string]string, targetScope string) bool {
+	if targetScope == "" {
+		return false
+	}
+	for k, v := range signals {
+		if !strings.HasPrefix(k, "x-codex-") || strings.TrimSpace(v) == "" {
+			continue
+		}
+		trimmed := strings.TrimPrefix(k, "x-codex-")
+		for _, marker := range codexSignalFieldMarkers {
+			if idx := strings.Index(trimmed, marker); idx > 0 {
+				rawName := trimmed[:idx]
+				if IsCodexAccountWindow(QuotaWindow{Name: rawName}) {
+					break
+				}
+				if wm, ok := signals["x-codex-"+rawName+"-window-minutes"]; ok {
+					if m, err := strconv.Atoi(strings.TrimSpace(wm)); err == nil && m == 0 {
+						break
+					}
+				}
+				if CodexWindowScope(QuotaWindow{Name: rawName}) == targetScope {
+					return true
+				}
+				break
+			}
+		}
+	}
+	return false
+}
+
+// shouldScopeCodexBareHeaders reports whether bare x-codex-primary/secondary-*
+// headers should be remapped into a feature-scoped window (e.g. GPT Image's
+// 1440m limit on /codex/images/*). It skips remapping when explicit scoped
+// headers already exist or when a standard 300m+10080m account pair is present
+// (assuming hybrid responses carrying both 5h and 7d bare windows report the
+// account-wide Codex quota on those bare slots).
+func shouldScopeCodexBareHeaders(signals map[string]string) (prefix, label string, scoped bool) {
+	prefix, label, scoped = CodexScopedActiveLimit(signals["x-codex-active-limit"])
+	if !scoped {
+		return "", "", false
+	}
+	if codexSignalsHasExplicitScope(signals, prefix) {
+		return "", "", false
+	}
+	if strings.TrimSpace(signals["x-codex-primary-window-minutes"]) == "300" &&
+		strings.TrimSpace(signals["x-codex-secondary-window-minutes"]) == "10080" {
+		return "", "", false
+	}
+	return prefix, label, true
+}
+
+// codexSignalActiveScope resolves whether top-level retry-after / allowed /
+// limit-reached headers belong to the account-wide Codex limit or to a scoped
+// feature. Non-whitelisted unknown active-limit names fall back to account-wide
+// unless the response explicitly carries headers matching that canonical scope.
+func codexSignalActiveScope(signals map[string]string) (prefix string, isAccount bool) {
+	active := signals["x-codex-active-limit"]
+	prefix, isAccount = CodexActiveLimitScope(active)
+	if isAccount {
+		return "", true
+	}
+	if _, _, whitelisted := CodexScopedActiveLimit(active); whitelisted {
+		return prefix, false
+	}
+	if codexSignalsHasExplicitScope(signals, prefix) {
+		return prefix, false
+	}
+	return "", true
+}
+
 func (a *Adapter) parseSignals(res *AccountQuota) {
 	if len(res.RawSignals) == 0 {
 		return
 	}
 
-	if val, ok := res.RawSignals["retry-after"]; ok {
+	p := strings.ToLower(res.Provider)
+	activeIsAccount := true
+	if p == "codex" {
+		_, activeIsAccount = codexSignalActiveScope(res.RawSignals)
+	}
+	if val, ok := res.RawSignals["retry-after"]; ok && activeIsAccount {
 		if sec, err := strconv.ParseInt(val, 10, 64); err == nil {
 			res.RetryAfter = &sec
 		}
 	}
 
-	p := strings.ToLower(res.Provider)
 	if p == "codex" {
 		a.parseCodexSignals(res)
 	} else if p == "claude" {
@@ -1676,6 +1796,7 @@ func (a *Adapter) parseCodexSignals(res *AccountQuota) {
 	if active, ok := res.RawSignals["x-codex-active-limit"]; ok {
 		res.ActiveLimit = active
 	}
+	scopedPrefix, scopedLabel, isScopedActive := shouldScopeCodexBareHeaders(res.RawSignals)
 
 	credits := make(map[string]string)
 	windowsMap := make(map[string]*QuotaWindow)
@@ -1742,8 +1863,7 @@ func (a *Adapter) parseCodexSignals(res *AccountQuota) {
 		// x-codex-code-review-allowed
 		// x-codex-bengalfox-primary-used-percent
 		// x-codex-additional-foo-used-percent
-		kTrim := strings.TrimPrefix(k, "x-codex=") // just in case
-		kTrim = strings.TrimPrefix(k, "x-codex-")
+		kTrim := strings.TrimPrefix(k, "x-codex-")
 
 		for _, marker := range []string{
 			"-over-secondary-limit-percent",
@@ -1757,12 +1877,20 @@ func (a *Adapter) parseCodexSignals(res *AccountQuota) {
 		} {
 			idx := strings.Index(kTrim, marker)
 			if idx != -1 {
-				windowName := kTrim[:idx]
+				rawWindowName := kTrim[:idx]
+				windowName := rawWindowName
+				if isScopedActive && IsCodexAccountWindow(QuotaWindow{Name: rawWindowName}) {
+					windowName = scopedPrefix + "-" + codexWindowName(rawWindowName)
+				}
 				field := marker[1:] // drop leading '-'
 
 				w := getWindow(windowName)
 				if ln, ok := limitNames[windowName]; ok {
 					w.LimitName = ln
+				} else if ln, ok := limitNames[rawWindowName]; ok {
+					w.LimitName = ln
+				} else if isScopedActive && windowName != rawWindowName && w.LimitName == "" && scopedLabel != "" {
+					w.LimitName = scopedLabel
 				}
 				switch field {
 				case "used-percent":
@@ -1804,10 +1932,55 @@ func (a *Adapter) parseCodexSignals(res *AccountQuota) {
 	if len(credits) > 0 {
 		res.Credits = credits
 	}
-	if primary, ok := windowsMap["primary"]; ok {
+	// Drop explicitly disabled zero-minute slots (e.g. secondary-window-minutes: 0)
+	// across both account and scoped limits before applying scope-level admission flags.
+	for name, w := range windowsMap {
+		if w.WindowMinutes != nil && *w.WindowMinutes == 0 {
+			delete(windowsMap, name)
+		}
+	}
+	// Route top-level x-codex-allowed / x-codex-limit-reached strictly to the
+	// scope identified by x-codex-active-limit so a feature 429 (Spark, GPT Image,
+	// Code Review, including websocket additional-* spellings) never clamps a
+	// healthy account-wide 5h primary window.
+	activePrefix, activeIsAccount := codexSignalActiveScope(res.RawSignals)
+	primaryKey := ""
+	if activeIsAccount {
+		primaryKey = "primary"
+	} else {
+		for _, candidate := range []string{activePrefix + "-primary", activePrefix} {
+			if _, exists := windowsMap[candidate]; exists {
+				primaryKey = candidate
+				break
+			}
+		}
+		if primaryKey == "" {
+			// Match canonical scope across alias spellings (e.g. websocket
+			// additional-gpt-5-3-codex-spark-primary -> bengalfox), preferring
+			// the primary slot deterministically.
+			var matched []string
+			for name, w := range windowsMap {
+				if !IsCodexAccountWindow(*w) && CodexWindowScope(*w) == activePrefix {
+					matched = append(matched, name)
+				}
+			}
+			sort.Strings(matched)
+			for _, name := range matched {
+				if strings.HasSuffix(CodexScopedWindowKey(*windowsMap[name]), "-primary") {
+					primaryKey = name
+					break
+				}
+			}
+			if primaryKey == "" && len(matched) > 0 {
+				primaryKey = matched[0]
+			}
+		}
+	}
+	if primary, ok := windowsMap[primaryKey]; primaryKey != "" && ok {
+		primaryScope := CodexWindowScope(*primary)
 		otherExhausted := false
 		for name, w := range windowsMap {
-			if name == "primary" {
+			if name == primaryKey || CodexWindowScope(*w) != primaryScope {
 				continue
 			}
 			tmp := *w
@@ -2174,20 +2347,22 @@ func ParseCodexResetCreditsExpiry(data []byte, clock time.Time) (*time.Time, err
 	return nearest, nil
 }
 
-func ParseCodexQuota(data []byte) ([]QuotaWindow, error) {
-	var root map[string]any
-	if err := json.Unmarshal(data, &root); err != nil {
-		return nil, &APICallError{Kind: "invalid quota response"}
+const maxCodexAdditionalRateLimits = 32
+
+func parseCodexRateLimitObject(container map[string]any, prefix, limitName string) []QuotaWindow {
+	if len(container) == 0 {
+		return nil
 	}
-	container := root
-	if x := objectValue(root, "rate_limit", "rateLimit"); x != nil {
-		if m, ok := x.(map[string]any); ok {
-			container = m
+	windowName := func(slot string) string {
+		if prefix == "" {
+			return slot
 		}
+		return prefix + "-" + slot
 	}
-	out := []QuotaWindow{}
+	primaryName := windowName("primary")
+	out := make([]QuotaWindow, 0, 2)
 	for _, pair := range []struct {
-		name string
+		slot string
 		keys []string
 	}{{"primary", []string{"primary_window", "primaryWindow"}}, {"secondary", []string{"secondary_window", "secondaryWindow"}}} {
 		x := objectValue(container, pair.keys...)
@@ -2196,9 +2371,9 @@ func ParseCodexQuota(data []byte) ([]QuotaWindow, error) {
 			// An empty object is a schema placeholder, not a quota observation.
 			continue
 		}
-		w := QuotaWindow{Name: pair.name}
+		w := QuotaWindow{Name: windowName(pair.slot), LimitName: limitName}
 		seconds, hasDuration := quotaResetAfterSeconds(objectValue(m, "limit_window_seconds", "limitWindowSeconds"))
-		if !hasDuration && pair.name == "primary" {
+		if !hasDuration && pair.slot == "primary" {
 			seconds, hasDuration = quotaResetAfterSeconds(objectValue(container, "limit_window_seconds", "limitWindowSeconds"))
 		}
 		if hasDuration {
@@ -2251,13 +2426,13 @@ func ParseCodexQuota(data []byte) ([]QuotaWindow, error) {
 	// weekly secondary) already accounts for the account-level block.
 	otherExhausted := false
 	for _, w := range out {
-		if w.Name != "primary" && isWindowExhausted(w) {
+		if w.Name != primaryName && isWindowExhausted(w) {
 			otherExhausted = true
 			break
 		}
 	}
 	for i := range out {
-		if out[i].Name != "primary" {
+		if out[i].Name != primaryName {
 			continue
 		}
 		if out[i].LimitReached == nil {
@@ -2271,6 +2446,64 @@ func ParseCodexQuota(data []byte) ([]QuotaWindow, error) {
 			}
 		}
 		normalizeWindow(&out[i])
+	}
+	return out
+}
+
+func ParseCodexQuota(data []byte) ([]QuotaWindow, error) {
+	var root map[string]any
+	if err := json.Unmarshal(data, &root); err != nil {
+		return nil, &APICallError{Kind: "invalid quota response"}
+	}
+	var mainContainer map[string]any
+	hasMainKey := false
+	for _, k := range []string{"rate_limit", "rateLimit"} {
+		if x, exists := root[k]; exists {
+			hasMainKey = true
+			if m, ok := x.(map[string]any); ok {
+				mainContainer = m
+			}
+			break
+		}
+	}
+	if !hasMainKey {
+		mainContainer = root
+	}
+	out := []QuotaWindow{}
+	if mainContainer != nil {
+		out = append(out, parseCodexRateLimitObject(mainContainer, "", "")...)
+	}
+	if rawAdd, ok := objectValue(root, "additional_rate_limits", "additionalRateLimits").([]any); ok && len(rawAdd) > 0 {
+		capHint := len(rawAdd)
+		if capHint > maxCodexAdditionalRateLimits {
+			capHint = maxCodexAdditionalRateLimits
+		}
+		usedPrefixes := make(map[string]struct{}, capHint)
+		for i, item := range rawAdd {
+			if i >= maxCodexAdditionalRateLimits {
+				break
+			}
+			entry, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			rl, ok := objectValue(entry, "rate_limit", "rateLimit").(map[string]any)
+			if !ok || len(rl) == 0 {
+				continue
+			}
+			limitName, _ := objectValue(entry, "limit_name", "limitName").(string)
+			meteredFeature, _ := objectValue(entry, "metered_feature", "meteredFeature").(string)
+			basePrefix, displayName := CodexScopedPrefixFromFeature(limitName, meteredFeature)
+			prefix := basePrefix
+			for n := 2; ; n++ {
+				if _, exists := usedPrefixes[prefix]; !exists {
+					break
+				}
+				prefix = fmt.Sprintf("%s-%d", basePrefix, n)
+			}
+			usedPrefixes[prefix] = struct{}{}
+			out = append(out, parseCodexRateLimitObject(rl, prefix, displayName)...)
+		}
 	}
 	return DistinctCodexWindows(out), nil
 }
