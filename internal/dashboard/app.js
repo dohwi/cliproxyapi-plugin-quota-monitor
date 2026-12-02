@@ -2703,7 +2703,7 @@ function renderAGFamilySection(family, windows) {
 
 function renderAntigravityQuota(windows, acc) {
   var hideClaude = !!(acc && acc.claude_supported === false);
-  return '<div class="quota-group"><div class="ag-family-stack">'+renderAGFamilySection('gemini',windows)+(hideClaude ? '' : renderAGFamilySection('claude',windows))+'</div></div>';
+  return '<div class="quota-group"><div class="ag-family-stack'+(hideClaude ? ' is-single' : '')+'">'+renderAGFamilySection('gemini',windows)+(hideClaude ? '' : renderAGFamilySection('claude',windows))+'</div></div>';
 }
 
 function renderQuotaPercentages(group, provider, accountStatus) {

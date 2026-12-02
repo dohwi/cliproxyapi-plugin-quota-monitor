@@ -686,6 +686,15 @@
   .account-card .ag-family-section.is-locked:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
   .account-card .quota-group { border-top: 0; }
 
+  /* Gemini-only Antigravity cards (claude_supported=false): centre the single section evenly
+     between the header divider and card bottom, matching GPT/Claude single-body cards. */
+  .account-card[data-provider="antigravity"]:has(.ag-family-stack.is-single) .card-quota { justify-content: center; padding: 4px 0 0; }
+  .account-card[data-provider="antigravity"]:has(.ag-family-stack.is-single) .quota-group { padding-top: 0; }
+  .account-card[data-provider="antigravity"]:has(.ag-family-stack.is-single) .ag-family-section.is-locked { padding-bottom: 0; }
+  @media (max-width: 559px) {
+    .account-card[data-provider="antigravity"]:has(.ag-family-stack.is-single) .card-quota { padding: 8px 0 4px; }
+  }
+
   /* ---- Dark theme (Mid-Deep Zinc): layers separate by luminance steps and 1px borders, never shadows ---- */
   :root[data-theme='dark'] {
     color-scheme: dark;

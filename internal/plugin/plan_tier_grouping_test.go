@@ -284,6 +284,15 @@ const trialNeonAcc = {
 };
 const trialNeonHTML = ctx.renderAntigravityQuota(trialNeonAcc.windows, trialNeonAcc);
 assert(trialNeonHTML.includes('>Gemini<') && !trialNeonHTML.includes('>Claude<') && !trialNeonHTML.includes('제공되지 않음'), 'claude_supported=false card must render Gemini only: ' + trialNeonHTML);
+assert(trialNeonHTML.includes('class="ag-family-stack is-single"'), 'claude_supported=false card must mark single-family stack for vertical centering: ' + trialNeonHTML);
+const fullAgHTML = ctx.renderAntigravityQuota(trialNeonAcc.windows, { ...trialNeonAcc, claude_supported: true });
+assert(fullAgHTML.includes('class="ag-family-stack"') && !fullAgHTML.includes('is-single'), 'Claude-capable Antigravity card must not carry is-single: ' + fullAgHTML);
+const defaultAgHTML = ctx.renderAntigravityQuota(trialNeonAcc.windows, { ...trialNeonAcc, claude_supported: undefined });
+assert(defaultAgHTML.includes('class="ag-family-stack"') && !defaultAgHTML.includes('is-single'), 'unspecified claude_supported must default to dual-family stack: ' + defaultAgHTML);
+for (const falsyNonFalse of [null, 0, '']) {
+  const html = ctx.renderAntigravityQuota(trialNeonAcc.windows, { ...trialNeonAcc, claude_supported: falsyNonFalse });
+  assert(html.includes('class="ag-family-stack"') && !html.includes('is-single'), 'non-false claude_supported (' + String(falsyNonFalse) + ') must stay dual-family: ' + html);
+}
 ctx.cachedAccounts = [trialNeonAcc];
 ctx.renderAccounts([trialNeonAcc]);
 const trialCardBadge = findProvHTML(byId.accountsList.children[0]);

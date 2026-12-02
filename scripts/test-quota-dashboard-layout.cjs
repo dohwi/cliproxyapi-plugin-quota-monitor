@@ -98,6 +98,10 @@ accounts.push(
   {...accounts[2], account_key: 'fixture-11', account: 'ag-mixed@example.invalid',
     windows: [{name: 'Gemini Models / Weekly Limit Remaining', window_minutes: 10080, remaining_percent: 80, reset_at: reset(120)},
       {name: 'Claude and GPT models / Five Hour Limit Remaining', window_minutes: 300, remaining_percent: 60, reset_at: reset(3)}]},
+  // 12: Gemini-only Antigravity (AI Pro Trial, claude_supported=false) sharing a row with taller dual-family cards
+  {...accounts[2], account_key: 'fixture-12', account: 'ag-trial@example.invalid', plan_type: 'pro', model_tier: 'lite', claude_supported: false,
+    windows: [{name: 'Gemini Models / Five Hour Limit Remaining', window_minutes: 300, remaining_percent: 98.2, reset_at: reset(1.2)},
+      {name: 'Gemini Models / Weekly Limit Remaining', window_minutes: 10080, remaining_percent: 87.9, reset_at: reset(154)}]},
 );
 // Match the real endpoint and observation contract.
 accounts.forEach((account, i) => {
@@ -274,11 +278,30 @@ accounts.forEach((account, i) => {
           };
         });
 
+        const agSingleChecks = [...document.querySelectorAll('.account-card[data-provider="antigravity"]')].map(c => {
+          const single = !!c.querySelector('.ag-family-stack.is-single');
+          const quota = c.querySelector(':scope > .card-quota');
+          const heading = c.querySelector(':scope > .card-heading');
+          const stack = c.querySelector('.ag-family-stack');
+          const cardStyle = getComputedStyle(c);
+          const quotaStyle = quota ? getComputedStyle(quota) : null;
+          const borderBottom = parseFloat(cardStyle.borderBottomWidth);
+          const topGap = heading && stack ? rect(stack).top - rect(heading).bottom : 0;
+          const bottomGap = stack ? (rect(c).bottom - borderBottom) - rect(stack).bottom : 0;
+          return {
+            key: c.dataset.accountKey || '',
+            single,
+            justifyContent: quotaStyle ? quotaStyle.justifyContent : '',
+            topGap,
+            bottomGap,
+          };
+        });
+
         const rowMap = new Map();
         [...document.querySelectorAll('.account-card')].forEach(el => { const r = rect(el); const k = Math.round(r.top); (rowMap.get(k) || rowMap.set(k, []).get(k)).push(r.height); });
         const heights = [...rowMap.values()].map(h => Math.max(...h) - Math.min(...h));
         const clips = [...document.querySelectorAll('.quota-value-label,.quota-value-number,.quota-value-reset,.ag-limit-label,.ag-limit-value,.ag-limit-reset,.credit-reset-expiry-text,.credit-api-summary')].filter(el => el.clientWidth && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)).map(el => el.className);
-        return {alignments, heights, clips, recentBorder, nonCurrentBorders, headingChecks, quotaWrappers, creditSummaryChecks, overflow: document.documentElement.scrollWidth > innerWidth + 1};
+        return {alignments, heights, clips, recentBorder, nonCurrentBorders, headingChecks, quotaWrappers, creditSummaryChecks, agSingleChecks, overflow: document.documentElement.scrollWidth > innerWidth + 1};
       });
       assert(!result.overflow && !result.clips.length, `overflow/clipping at ${width}: ${JSON.stringify(result.clips)}`);
       assert.equal(result.recentBorder.width, '2px', `${width}px: recent account border is a 2px brand-blue outline`);
@@ -324,6 +347,19 @@ accounts.forEach((account, i) => {
         assert(cs.marginTopZero, `${width}px: credit-summary margin-top must be 0`);
         assert(cs.bottomWithinPadding, `${width}px: credit-summary must stay inside the card padding box`);
         assert(cs.noOverlap, `${width}px: credit-summary must not overlap preceding siblings`);
+      }
+      const singleAg = result.agSingleChecks.filter(a => a.single);
+      const dualAg = result.agSingleChecks.filter(a => !a.single);
+      assert(singleAg.length > 0 && dualAg.length > 0, `${width}px: fixture must exercise both Gemini-only and dual-family Antigravity cards`);
+      for (const a of singleAg) {
+        assert.equal(a.justifyContent, 'center', `${width}px: Gemini-only Antigravity card (${a.key}) must vertically centre .card-quota`);
+        assert(Math.abs(a.topGap - a.bottomGap) <= 1.5, `${width}px: Gemini-only Antigravity card (${a.key}) must split vertical space evenly (top=${a.topGap.toFixed(1)}, bottom=${a.bottomGap.toFixed(1)})`);
+        if (width >= 560) {
+          assert(a.topGap > 20 && a.bottomGap > 20, `${width}px: Gemini-only Antigravity card (${a.key}) must actually exercise free-space centering (top=${a.topGap.toFixed(1)}, bottom=${a.bottomGap.toFixed(1)})`);
+        }
+      }
+      for (const a of dualAg) {
+        assert.equal(a.justifyContent, 'flex-start', `${width}px: dual-family Antigravity card (${a.key}) must keep top alignment`);
       }
       assert(Math.max(...result.heights) <= 1, `cards sharing a row must share a height at ${width}`);
       result.alignments.forEach(row => assert(row.left <= 1 && row.right <= 1, `${width}px misaligned ${JSON.stringify(row)}`));
