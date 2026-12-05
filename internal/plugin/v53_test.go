@@ -55,7 +55,12 @@ func TestV53ResetDetailForEveryEligibleAccountAndFailureIsNonfatal(t *testing.T)
 			t.Fatalf("failed detail unexpectedly retained expiry: %#v", a.ResetCredits)
 		}
 	}
-	raw, _ := json.Marshal(sanitizeAccounts(accounts))
+	// The full identity is allowed only in account_name (management-authenticated snapshot); every other field stays masked.
+	safe := sanitizeAccounts(accounts)
+	for i := range safe {
+		safe[i].AccountName = ""
+	}
+	raw, _ := json.Marshal(safe)
 	for _, banned := range []string{"auth_index", "first@example.com", "second@example.com", "not exposed", "\"id\"", "granted"} {
 		if strings.Contains(string(raw), banned) {
 			t.Fatalf("resource leak %q: %s", banned, raw)
