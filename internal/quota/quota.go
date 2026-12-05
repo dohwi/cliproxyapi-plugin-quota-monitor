@@ -62,6 +62,10 @@ type QuotaWindow struct {
 	ResetAfterSec    *int64     `json:"reset_after_seconds,omitempty"`
 	ResetAt          *time.Time `json:"reset_at,omitempty"`
 	OverLimitPercent *float64   `json:"over_secondary_limit_percent,omitempty"`
+	// Money budgets (Mistral): amount used and allowance in Currency.
+	BudgetUsed  *float64 `json:"budget_used,omitempty"`
+	BudgetTotal *float64 `json:"budget_total,omitempty"`
+	Currency    string   `json:"currency,omitempty"`
 }
 
 // clampPercent clamps an arbitrary percentage value into the [0,100] range,
@@ -3136,9 +3140,10 @@ const MistralVibeProvider = "mistral-vibe"
 // or zero allowance yields no window (the account has no Vibe Code plan).
 func ParseMistralVibeBudget(data []byte) ([]QuotaWindow, error) {
 	type budget struct {
-		UsagePercentage any `json:"usage_percentage"`
-		InitialBudget   any `json:"initial_budget"`
-		ResetAt         any `json:"reset_at"`
+		UsagePercentage any    `json:"usage_percentage"`
+		InitialBudget   any    `json:"initial_budget"`
+		ResetAt         any    `json:"reset_at"`
+		Currency        string `json:"currency"`
 	}
 	var body struct {
 		VibeBudget *budget `json:"vibe_budget"`
@@ -3151,7 +3156,8 @@ func ParseMistralVibeBudget(data []byte) ([]QuotaWindow, error) {
 		if b == nil {
 			return nil, nil
 		}
-		if initial, ok := quotaNumber(b.InitialBudget); !ok || initial <= 0 {
+		initial, ok := quotaNumber(b.InitialBudget)
+		if !ok || initial <= 0 {
 			return nil, nil
 		}
 		used, ok := quotaPercent(b.UsagePercentage)
@@ -3159,7 +3165,9 @@ func ParseMistralVibeBudget(data []byte) ([]QuotaWindow, error) {
 			return nil, &APICallError{Kind: "parse"}
 		}
 		remaining := 100 - used
-		w := QuotaWindow{Name: name, WindowMinutes: minutes, UsedPercent: &used, RemainingPercent: &remaining}
+		spent := math.Round(initial*used) / 100
+		w := QuotaWindow{Name: name, WindowMinutes: minutes, UsedPercent: &used, RemainingPercent: &remaining,
+			BudgetUsed: &spent, BudgetTotal: &initial, Currency: mistralCurrency(b.Currency)}
 		if reached := used >= 100; reached {
 			w.LimitReached = &reached
 		}
@@ -3181,6 +3189,20 @@ func ParseMistralVibeBudget(data []byte) ([]QuotaWindow, error) {
 		out = append(out, *api)
 	}
 	return out, nil
+}
+
+// mistralCurrency allowlists a 3-letter ISO code (defaults to USD).
+func mistralCurrency(raw string) string {
+	c := strings.ToUpper(strings.TrimSpace(raw))
+	if len(c) != 3 {
+		return "USD"
+	}
+	for _, r := range c {
+		if r < 'A' || r > 'Z' {
+			return "USD"
+		}
+	}
+	return c
 }
 
 // IsMistralAPIWindow reports the informational API budget window, which never

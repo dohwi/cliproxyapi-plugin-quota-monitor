@@ -2833,6 +2833,17 @@ function renderAntigravityQuota(windows, acc) {
   return '<div class="quota-group"><div class="ag-family-stack'+(hideClaude ? ' is-single' : '')+'">'+renderAGFamilySection('gemini',windows)+(hideClaude ? '' : renderAGFamilySection('claude',windows))+'</div></div>';
 }
 
+// " · $0.03 / $15" for money budgets (Mistral); empty otherwise.
+function formatBudgetAmount(w) {
+  var used = parseFiniteNumber(w && w.budget_used), total = parseFiniteNumber(w && w.budget_total);
+  if (used === null || total === null || total <= 0) return '';
+  var cur = /^[A-Z]{3}$/.test(String(w.currency || '')) ? w.currency : 'USD';
+  var fmt = function(v) {
+    try { return new Intl.NumberFormat(currentLang === 'ko' ? 'ko-KR' : 'en-US', { style: 'currency', currency: cur, minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }).format(v); }
+    catch (e) { return v.toFixed(2) + ' ' + cur; }
+  };
+  return ' · ' + fmt(used) + ' / ' + fmt(total);
+}
 function renderQuotaPercentages(group, provider, accountStatus) {
   var items = (group && Array.isArray(group.windows)) ? group.windows.slice() : [];
   var key = getProviderKey(provider);
@@ -2866,7 +2877,7 @@ function renderQuotaPercentages(group, provider, accountStatus) {
     html += '<div class="quota-value-row'+(locked?' is-locked':'')+'" data-kind="'+esc(item.kind)+'">'+
       '<span class="quota-value-label">'+esc(label)+'</span>'+
       '<span class="quota-value-number" data-window-name="'+esc(String(item.window.name||item.window.kind||''))+'" data-window-role="value" style="color:'+st.color+';" aria-label="'+esc(t('q.leftAria', { label: label, v: unknown?t('st.unknown'):fmtPct(st.remaining) }))+'">'+esc(unknown?'—':(locked?t('q.locked'):fmtPct(st.remaining)))+'</span>'+
-      '<span class="quota-value-reset" data-window-name="'+esc(String(item.window.name||item.window.kind||''))+'" data-window-role="reset">'+esc(formatRelativeReset(item.window))+'</span></div>';
+      '<span class="quota-value-reset" data-window-name="'+esc(String(item.window.name||item.window.kind||''))+'" data-window-role="reset">'+esc(formatRelativeReset(item.window)+formatBudgetAmount(item.window))+'</span></div>';
   });
   return html+'</div></section>';
 }

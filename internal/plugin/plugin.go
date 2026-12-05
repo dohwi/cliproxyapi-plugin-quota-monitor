@@ -29,7 +29,7 @@ import (
 
 const (
 	pluginName                = "quota-monitor"
-	pluginVersion             = "0.10.2"
+	pluginVersion             = "0.10.3"
 	pluginAuthor              = "dohwi"
 	pluginRepo                = "https://github.com/dohwi/cliproxyapi-plugin-quota-monitor"
 	pluginSchemaVersion       = 6
@@ -3191,6 +3191,9 @@ func mergeWindowFieldsByKey(previous, fresh []quotamonitor.QuotaWindow, windowKe
 			if incoming.ResetAt != nil {
 				base.ResetAt = clonePtr(incoming.ResetAt)
 			}
+			if incoming.BudgetUsed != nil {
+				base.BudgetUsed, base.BudgetTotal, base.Currency = clonePtr(incoming.BudgetUsed), clonePtr(incoming.BudgetTotal), incoming.Currency
+			}
 			if incoming.OverLimitPercent != nil {
 				base.OverLimitPercent = clonePtr(incoming.OverLimitPercent)
 			} else if incomingObserved && !incomingExhausted && !incomingContradictsRecovery {
@@ -3309,6 +3312,7 @@ func cloneAccounts(in []quotamonitor.AccountQuota) []quotamonitor.AccountQuota {
 				w.UsedPercent, w.RemainingPercent, w.OverLimitPercent = clonePtr(w.UsedPercent), clonePtr(w.RemainingPercent), clonePtr(w.OverLimitPercent)
 				w.LimitReached, w.Allowed = clonePtr(w.LimitReached), clonePtr(w.Allowed)
 				w.ResetAfterSec, w.ResetAt = clonePtr(w.ResetAfterSec), clonePtr(w.ResetAt)
+				w.BudgetUsed, w.BudgetTotal = clonePtr(w.BudgetUsed), clonePtr(w.BudgetTotal)
 			}
 		}
 		a.Operational = clonePtr(a.Operational)

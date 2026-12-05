@@ -122,3 +122,16 @@ func TestParseMistralBudgetIncludesAPIBudget(t *testing.T) {
 		t.Fatal("vibe window misclassified")
 	}
 }
+
+func TestParseMistralBudgetAmounts(t *testing.T) {
+	ws, _ := ParseMistralVibeBudget([]byte(mistralBudgetBody))
+	if *ws[0].BudgetTotal != 150 || *ws[0].BudgetUsed != 18.75 || ws[0].Currency != "USD" {
+		t.Fatalf("vibe amounts %+v", ws[0])
+	}
+	if *ws[1].BudgetTotal != 15 || *ws[1].BudgetUsed != 13.5 {
+		t.Fatalf("api amounts %+v", ws[1])
+	}
+	if mistralCurrency("eur") != "EUR" || mistralCurrency("<b>") != "USD" {
+		t.Fatal("currency allowlist")
+	}
+}
