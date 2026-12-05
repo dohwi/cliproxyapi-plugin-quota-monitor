@@ -29,7 +29,7 @@ import (
 
 const (
 	pluginName                = "quota-monitor"
-	pluginVersion             = "0.10.3"
+	pluginVersion             = "0.10.4"
 	pluginAuthor              = "dohwi"
 	pluginRepo                = "https://github.com/dohwi/cliproxyapi-plugin-quota-monitor"
 	pluginSchemaVersion       = 6
@@ -898,21 +898,25 @@ type safeOperational struct {
 	AccountType string `json:"account_type,omitempty"`
 }
 type safeAccount struct {
-	RefreshSupported bool                       `json:"refresh_supported"`
-	Source           string                     `json:"source,omitempty"`
-	AccountKey       string                     `json:"account_key"`
-	Provider         string                     `json:"provider"`
-	Account          string                     `json:"account"`
-	Status           quotamonitor.Status        `json:"status"`
-	Stale            bool                       `json:"stale,omitempty"`
-	RetryAfter       *int64                     `json:"retry_after,omitempty"`
-	ErrorKind        string                     `json:"error_kind,omitempty"`
-	LastSuccess      *time.Time                 `json:"last_success,omitempty"`
-	ObservedAt       *time.Time                 `json:"observed_at,omitempty"`
-	Windows          []quotamonitor.QuotaWindow `json:"windows,omitempty"`
-	APICredits       *quotamonitor.APICredits   `json:"api_credits,omitempty"`
-	ResetCredits     *quotamonitor.ResetCredits `json:"reset_credits,omitempty"`
-	Operational      *safeOperational           `json:"operational,omitempty"`
+	RefreshSupported bool   `json:"refresh_supported"`
+	Source           string `json:"source,omitempty"`
+	AccountKey       string `json:"account_key"`
+	Provider         string `json:"provider"`
+	Account          string `json:"account"`
+	// AccountName is the unmasked account identity (usually the e-mail). The
+	// snapshot carrying it is served only on management-authenticated routes,
+	// so the operator who holds the management key sees their own account names.
+	AccountName  string                     `json:"account_name,omitempty"`
+	Status       quotamonitor.Status        `json:"status"`
+	Stale        bool                       `json:"stale,omitempty"`
+	RetryAfter   *int64                     `json:"retry_after,omitempty"`
+	ErrorKind    string                     `json:"error_kind,omitempty"`
+	LastSuccess  *time.Time                 `json:"last_success,omitempty"`
+	ObservedAt   *time.Time                 `json:"observed_at,omitempty"`
+	Windows      []quotamonitor.QuotaWindow `json:"windows,omitempty"`
+	APICredits   *quotamonitor.APICredits   `json:"api_credits,omitempty"`
+	ResetCredits *quotamonitor.ResetCredits `json:"reset_credits,omitempty"`
+	Operational  *safeOperational           `json:"operational,omitempty"`
 	// Endpoint is "direct", "unknown", or a sanitized single-label proxy
 	// hostname (e.g. a Docker service name such as "warp1"). URLs, ports,
 	// credentials, IPs and dotted/FQDN hosts are never included.
@@ -1103,6 +1107,24 @@ func safeAccountLabel(a quotamonitor.AccountQuota) string {
 		return a.Account
 	}
 	return maskAccount(a.Account)
+}
+
+// accountName bounds the raw identity for display: trimmed, control characters
+// dropped, at most 128 runes.
+func accountName(s string) string {
+	var b strings.Builder
+	n := 0
+	for _, r := range strings.TrimSpace(s) {
+		if unicode.IsControl(r) {
+			continue
+		}
+		if n == 128 {
+			break
+		}
+		b.WriteRune(r)
+		n++
+	}
+	return b.String()
 }
 
 func maskAccount(s string) string {
@@ -1302,6 +1324,7 @@ func sanitizeAccountsWithSelection(in []quotamonitor.AccountQuota, currentByProv
 			AccountKey:       a.AccountKey,
 			Provider:         a.Provider,
 			Account:          safeAccountLabel(a),
+			AccountName:      accountName(a.Account),
 			Status:           a.Status,
 			Stale:            a.Stale,
 			RetryAfter:       a.RetryAfter,
