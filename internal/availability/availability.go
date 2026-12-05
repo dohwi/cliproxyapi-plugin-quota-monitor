@@ -221,6 +221,30 @@ func codexAvailability(a quotamonitor.AccountQuota) (availabilitySample, bool) {
 	return primarySecondaryAvailability(a, primary, secondary)
 }
 
+// mistralAvailability uses the monthly Vibe Code allowance. It is neither a
+// 5h nor a 7d window, so only the effective value is reported.
+func mistralAvailability(a quotamonitor.AccountQuota) (availabilitySample, bool) {
+	if accountIsDisabled(a) {
+		return availabilitySample{}, false
+	}
+	monthly := findWindow(a.Windows, 43200, quotamonitor.MistralVibeMonthlyName)
+	var considered []quotamonitor.QuotaWindow
+	if monthly != nil {
+		considered = append(considered, *monthly)
+	}
+	if accountIsUnusable(a, considered, nil, quotamonitor.ParseOperationalQuotaExhaustion(a.Operational)) {
+		return availabilitySample{effective: 0, unusable: true}, true
+	}
+	if monthly == nil {
+		return availabilitySample{}, false
+	}
+	v, ok := windowRemaining(*monthly)
+	if !ok {
+		return availabilitySample{}, false
+	}
+	return availabilitySample{effective: v}, true
+}
+
 // primarySecondaryAvailability combines an account's 5h (primary) and 7d
 // (secondary) windows into a conservative bottleneck effective remaining
 // percent (min(5h, 7d)) while also preserving each measured window separately.
@@ -421,6 +445,21 @@ func tierInfo(provider, plan string) tierMeta {
 			return tierMeta{"Go", 0.5, 9}
 		case "free":
 			return tierMeta{"Free", 0.2, 10}
+		default:
+			return tierMeta{"", 1, 99}
+		}
+	case quotamonitor.MistralVibeProvider:
+		switch t {
+		case "enterprise":
+			return tierMeta{"Enterprise", 2, 0}
+		case "team":
+			return tierMeta{"Team", 1.5, 1}
+		case "pro":
+			return tierMeta{"Pro", 1, 2}
+		case "edu":
+			return tierMeta{"Student", 1, 3}
+		case "free":
+			return tierMeta{"Free", 0.2, 4}
 		default:
 			return tierMeta{"", 1, 99}
 		}
@@ -839,6 +878,7 @@ func Compute(accounts []quotamonitor.AccountQuota) []Entry {
 
 	appendSingleFamilyPools("claude", "claude", "Claude", "CC", claudeAvailability)
 	appendSingleFamilyPools("codex", "codex", "GPT", "GPT", codexAvailability)
+	appendSingleFamilyPools(quotamonitor.MistralVibeProvider, "mistral", "Mistral", "MV", mistralAvailability)
 
 	agPools, agSplit := partitionProviderPools(accounts, "antigravity")
 	if len(agPools) > 0 {

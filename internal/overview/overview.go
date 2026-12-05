@@ -45,7 +45,12 @@ type quotaLimitSummary struct {
 // with null percentages so consumers need not infer absence as full availability.
 func Build(accounts []quotamonitor.AccountQuota, snapshotStale bool) []Summary {
 	out := make([]Summary, 0, 5)
-	for _, spec := range [][2]string{{"claude", "claude"}, {"codex", "gpt"}, {"gemini", "gemini"}, {"antigravity", "gemini"}, {"antigravity", "claude"}} {
+	for _, spec := range [][2]string{{"claude", "claude"}, {"codex", "gpt"}, {"gemini", "gemini"}, {"antigravity", "gemini"}, {"antigravity", "claude"}, {"mistral", "mistral"}} {
+		// Mistral is optional: emit it only when such an account exists, so
+		// fleets without one keep the five-entry contract.
+		if spec[0] == "mistral" && !hasOverviewProvider(accounts, "mistral") {
+			continue
+		}
 		summary := Summary{Provider: spec[0], Family: spec[1], Label: overviewLabel(spec[0], spec[1]), Stale: snapshotStale, Limits: []quotaLimitSummary{}}
 		var perAccount []map[string]quotaRemainingSummary
 		var staleAccounts []bool
@@ -178,8 +183,19 @@ func overviewProvider(provider string) string {
 		return "gemini"
 	case "antigravity":
 		return "antigravity"
+	case quotamonitor.MistralVibeProvider:
+		return "mistral"
 	}
 	return ""
+}
+
+func hasOverviewProvider(accounts []quotamonitor.AccountQuota, provider string) bool {
+	for _, a := range accounts {
+		if overviewProvider(a.Provider) == provider && !overviewDisabled(a) {
+			return true
+		}
+	}
+	return false
 }
 
 func overviewDisabled(a quotamonitor.AccountQuota) bool {
@@ -251,6 +267,8 @@ func overviewWindow(w quotamonitor.QuotaWindow, provider string) (name, family s
 		}
 	case strings.Contains(label, "five-hour"), strings.Contains(label, "5-hour"), strings.Contains(label, "5h"), minutes == 300:
 		name = "five-hour"
+	case strings.Contains(label, "monthly"), minutes == 43200:
+		name = "monthly"
 	case minutes > 0:
 		name = "window-" + strconv.Itoa(minutes) + "m"
 	default:
@@ -271,6 +289,8 @@ func overviewLabel(provider, family string) string {
 		return "Claude"
 	case "codex":
 		return "Codex / GPT"
+	case "mistral":
+		return "Mistral Vibe"
 	default:
 		return "Gemini"
 	}

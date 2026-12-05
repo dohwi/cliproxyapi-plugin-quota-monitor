@@ -35,7 +35,7 @@ const official=ctx.providerIcon('claude',14), ag=ctx.agFamilyIcon('claude');
 assert(official.includes('<title>Claude</title>') && official.includes('width="14"'),'official icon title and size');
 assert(ag.includes('<title>Claude</title>'),'existing AG Claude icon title unchanged');
 assert(official!==ctx.providerIcon('codex') && official!==ctx.providerIcon('unknown'),'distinct icon');
-assert(['antigravity','codex','claude','unknown'].map(ctx.providerRank).join(',')==='0,1,2,3','provider order');
+assert(['antigravity','codex','claude','mistral-vibe','unknown'].map(ctx.providerRank).join(',')==='0,1,2,3,4','provider order');
 const names=['five-hour','weekly','weekly-opus','weekly-sonnet','weekly-oauth-apps','weekly-cowork','weekly-sessions'];
 const windows=names.map((name,i)=>({name,window_minutes:i?10080:300,remaining_percent:80-i,reset_after_seconds:3600}));
 const grouped=ctx.groupQuotaWindows(windows,'claude');

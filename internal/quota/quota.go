@@ -476,6 +476,8 @@ type rawAuthEntry struct {
 	Account         any                `json:"account"`
 	Email           string             `json:"email"`
 	Alias           string             `json:"alias"`
+	Label           string             `json:"label"`
+	PlanName        string             `json:"plan_name"`
 	PlanType        any                `json:"plan_type"`
 	ChatGPTPlanType any                `json:"chatgpt_plan_type"`
 	Subscription    any                `json:"subscription"`
@@ -615,9 +617,81 @@ func NormalizePlanType(provider, raw string) string {
 		return NormalizeClaudePlanType(raw)
 	case "antigravity":
 		return NormalizeAntigravityPlanType(raw)
+	case MistralVibeProvider:
+		return NormalizeMistralPlanType(raw)
 	default:
 		return ""
 	}
+}
+
+// NormalizeMistralPlanType maps Mistral billing plan names (billing/subscription
+// plan_name, also stored by mistral-bridge as plan_name) to an allowlist.
+func NormalizeMistralPlanType(raw string) string {
+	switch compactPlanToken(raw) {
+	case "free":
+		return "free"
+	case "individual", "pro":
+		return "pro"
+	case "edu", "student":
+		return "edu"
+	case "team":
+		return "team"
+	case "enterprise":
+		return "enterprise"
+	}
+	return ""
+}
+
+// mistralPlanFromEntry reads the plan from a Mistral Vibe auth entry: the
+// plan_name field when present, else the "Mistral Vibe (<PLAN> · <hash>)" label.
+func mistralPlanFromEntry(provider string, entry rawAuthEntry) string {
+	if !strings.EqualFold(strings.TrimSpace(provider), MistralVibeProvider) {
+		return ""
+	}
+	if plan := NormalizeMistralPlanType(entry.PlanName); plan != "" {
+		return plan
+	}
+	label := entry.Label
+	if open := strings.Index(label, "("); open >= 0 {
+		inner := strings.TrimSuffix(strings.TrimSpace(label[open+1:]), ")")
+		if dot := strings.Index(inner, "·"); dot >= 0 {
+			inner = inner[:dot]
+		}
+		return NormalizeMistralPlanType(inner)
+	}
+	return ""
+}
+
+// MistralVibeAccountLabel returns "Vibe <hash>" from a mistral-bridge label
+// "Mistral Vibe (<PLAN> · <hash>)". The hash is the first 8 hex digits of the
+// workspace id digest (not a secret), so it is shown unmasked. Anything that
+// does not match that shape falls back to plain "Vibe".
+func MistralVibeAccountLabel(label string) string {
+	open := strings.Index(label, "(")
+	if open < 0 {
+		return "Vibe"
+	}
+	inner := strings.TrimSuffix(strings.TrimSpace(label[open+1:]), ")")
+	parts := strings.Split(inner, "·")
+	last := strings.TrimSpace(parts[len(parts)-1])
+	if len(last) != 8 {
+		return "Vibe"
+	}
+	for _, r := range last {
+		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
+			return "Vibe"
+		}
+	}
+	return "Vibe " + last
+}
+
+func firstNonEmptyString(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 func planString(v any) string {
@@ -937,6 +1011,11 @@ func (a *Adapter) processEntry(entry rawAuthEntry, now time.Time) AccountQuota {
 	if account == "" {
 		account = strings.TrimSpace(entry.Email)
 	}
+	// Mistral Vibe logins carry no e-mail; the host label ("Mistral Vibe
+	// (EDU · 1c33aba6)") holds only the plan and a short key hash.
+	if account == "" && strings.EqualFold(provider, MistralVibeProvider) {
+		account = MistralVibeAccountLabel(entry.Label)
+	}
 	// Name is the raw auth-file join key and must never be promoted into the
 	// public DTO. ID is likewise an internal matching key, not a display label.
 	if account == "" {
@@ -975,7 +1054,7 @@ func (a *Adapter) processEntry(entry rawAuthEntry, now time.Time) AccountQuota {
 		Priority:     priority,
 		Provider:     provider,
 		Account:      account,
-		PlanType:     codexPlanFromEntry(provider, entry),
+		PlanType:     firstNonEmptyString(codexPlanFromEntry(provider, entry), mistralPlanFromEntry(provider, entry)),
 		Endpoint:     EndpointUnknown, // resolved externally via EndpointResolver after parse
 		projectID:    strings.TrimSpace(entry.ProjectID),
 		accountID:    extractChatGPTAccountID(entry),
@@ -2678,6 +2757,11 @@ const (
 	claudeQuotaURL        = "https://api.anthropic.com/api/oauth/usage"
 	claudeResetUsageURL   = claudeQuotaURL + "?cedar_ember=1"
 	claudeProfileURL      = "https://api.anthropic.com/api/oauth/profile"
+	// mistralBudgetURL is the public billing API the official Vibe CLI reads for
+	// its monthly Vibe Code allowance (vibe_budget.usage_percentage, 0-100).
+	mistralBudgetURL = "https://api.mistral.ai/v1/billing/budget"
+	// MistralVibeMonthlyName names the Vibe Code monthly allowance window.
+	MistralVibeMonthlyName = "monthly"
 
 	// antigravityUserAgent must track the official agy client version: Google omits
 	// the "Gemini Models" group (and its weekly limit) for older versions.
@@ -2785,7 +2869,7 @@ func ParseAntigravityModelQuota(data []byte) ([]QuotaWindow, error) {
 }
 
 func isAllowedEndpoint(endpoint string) bool {
-	if endpoint == codexQuotaURL || endpoint == codexResetCreditsURL || endpoint == claudeQuotaURL || endpoint == claudeResetUsageURL || endpoint == claudeProfileURL {
+	if endpoint == codexQuotaURL || endpoint == codexResetCreditsURL || endpoint == claudeQuotaURL || endpoint == claudeResetUsageURL || endpoint == claudeProfileURL || endpoint == mistralBudgetURL {
 		return true
 	}
 	for _, u := range antigravityUserQuotaURLs {
@@ -3033,7 +3117,77 @@ func (c *Client) FetchActiveQuota(ctx context.Context, account AccountQuota) ([]
 		windows, _, _, _, err := c.FetchCodexUsage(ctx, account)
 		return windows, err
 	}
+	if p == MistralVibeProvider {
+		return c.FetchMistralVibeBudget(ctx, account)
+	}
 	return nil, &APICallError{Kind: "unsupported provider"}
+}
+
+// MistralVibeProvider is the CLIProxyAPI provider id of a Mistral Vibe login
+// (mistral-bridge plugin). Its auth file holds a Vibe-scoped API key.
+const MistralVibeProvider = "mistral-vibe"
+
+// ParseMistralVibeBudget reads the monthly Vibe Code allowance from
+// GET /v1/billing/budget. Only vibe_budget counts: the top-level and
+// api_budget fields describe the separate pay-per-token API budget. A missing
+// or zero allowance yields no window (the account has no Vibe Code plan).
+func ParseMistralVibeBudget(data []byte) ([]QuotaWindow, error) {
+	var body struct {
+		VibeBudget *struct {
+			UsagePercentage any `json:"usage_percentage"`
+			InitialBudget   any `json:"initial_budget"`
+			ResetAt         any `json:"reset_at"`
+		} `json:"vibe_budget"`
+	}
+	if err := json.Unmarshal(data, &body); err != nil {
+		return nil, &APICallError{Kind: "parse"}
+	}
+	vb := body.VibeBudget
+	if vb == nil {
+		return nil, nil
+	}
+	if initial, ok := quotaNumber(vb.InitialBudget); !ok || initial <= 0 {
+		return nil, nil
+	}
+	used, ok := quotaPercent(vb.UsagePercentage)
+	if !ok {
+		return nil, &APICallError{Kind: "parse"}
+	}
+	remaining := 100 - used
+	minutes := 43200
+	w := QuotaWindow{
+		Name:             MistralVibeMonthlyName,
+		WindowMinutes:    &minutes,
+		UsedPercent:      &used,
+		RemainingPercent: &remaining,
+	}
+	if reached := used >= 100; reached {
+		w.LimitReached = &reached
+	}
+	if reset, ok := quotaTime(vb.ResetAt); ok {
+		w.ResetAt = reset
+	}
+	return []QuotaWindow{w}, nil
+}
+
+// FetchMistralVibeBudget makes one read-only billing call with the account's
+// own Vibe key, injected by the host through $TOKEN$.
+func (c *Client) FetchMistralVibeBudget(ctx context.Context, account AccountQuota) ([]QuotaWindow, error) {
+	callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	h := map[string]string{"Authorization": "Bearer $TOKEN$", "Accept": "application/json", "User-Agent": "quota-monitor/1.0"}
+	r, err := c.APICall(callCtx, account.AuthIndex, http.MethodGet, mistralBudgetURL, h, "")
+	if err != nil {
+		return nil, err
+	}
+	windows, err := ParseMistralVibeBudget([]byte(r.Body))
+	if err != nil {
+		return nil, err
+	}
+	if len(windows) == 0 {
+		return nil, &APICallError{Kind: "empty"}
+	}
+	return windows, nil
 }
 
 // FetchClaudeUsage requests usage and reset inventory in a single read-only

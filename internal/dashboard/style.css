@@ -45,6 +45,7 @@
     --prov-ag38-text: #2563a8;
     --prov-codex-text: #0f6b64;
     --prov-claude-text: #a44a2c;
+    --prov-mistral-text: #c2410c;
     --prov-neutral-text: #3f3f46;
 
     /* Soft tinted 4px badge / notice tokens */
@@ -338,6 +339,7 @@
   .badge-provider-antigravity-38 { color: var(--prov-ag38-text); }
   .badge-provider-codex       { color: var(--prov-codex-text); }
   .badge-provider-claude      { color: var(--prov-claude-text); }
+  .badge-provider-mistral     { color: var(--prov-mistral-text); }
   .badge-provider-default     { color: var(--prov-neutral-text); }
   .badge-provider svg { width: 16px; height: 16px; display: inline-flex; align-self: center; flex-shrink: 0; }
   .prov-name { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
@@ -727,7 +729,7 @@
     --err: #ef4444;
 
     --prov-ag-text: #b3a1ec;  --prov-ag38-text: #7cb3f5;  --prov-codex-text: #6fd3ae;
-    --prov-claude-text: #e8996f;  --prov-neutral-text: #d4d4d8;
+    --prov-claude-text: #e8996f;  --prov-mistral-text: #fb9a52;  --prov-neutral-text: #d4d4d8;
 
     --status-active-bg: rgb(16 185 129 / .15);  --status-active-border: rgb(16 185 129 / .3);  --status-active-text: #34d399;
     --status-pending-bg: rgb(56 189 248 / .14); --status-pending-border: rgb(56 189 248 / .3);  --status-pending-text: #7dd3fc;
