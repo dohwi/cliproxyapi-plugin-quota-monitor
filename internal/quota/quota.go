@@ -2762,6 +2762,9 @@ const (
 	mistralBudgetURL = "https://api.mistral.ai/v1/billing/budget"
 	// MistralVibeMonthlyName names the Vibe Code monthly allowance window.
 	MistralVibeMonthlyName = "monthly"
+	// MistralAPIMonthlyName names the workspace's pay-per-token API budget. It
+	// is informational: it never limits the Vibe login itself.
+	MistralAPIMonthlyName = "api-monthly"
 
 	// antigravityUserAgent must track the official agy client version: Google omits
 	// the "Gemini Models" group (and its weekly limit) for older versions.
@@ -3132,42 +3135,58 @@ const MistralVibeProvider = "mistral-vibe"
 // api_budget fields describe the separate pay-per-token API budget. A missing
 // or zero allowance yields no window (the account has no Vibe Code plan).
 func ParseMistralVibeBudget(data []byte) ([]QuotaWindow, error) {
+	type budget struct {
+		UsagePercentage any `json:"usage_percentage"`
+		InitialBudget   any `json:"initial_budget"`
+		ResetAt         any `json:"reset_at"`
+	}
 	var body struct {
-		VibeBudget *struct {
-			UsagePercentage any `json:"usage_percentage"`
-			InitialBudget   any `json:"initial_budget"`
-			ResetAt         any `json:"reset_at"`
-		} `json:"vibe_budget"`
+		VibeBudget *budget `json:"vibe_budget"`
+		APIBudget  *budget `json:"api_budget"`
 	}
 	if err := json.Unmarshal(data, &body); err != nil {
 		return nil, &APICallError{Kind: "parse"}
 	}
-	vb := body.VibeBudget
-	if vb == nil {
-		return nil, nil
+	window := func(b *budget, name string, minutes *int) (*QuotaWindow, error) {
+		if b == nil {
+			return nil, nil
+		}
+		if initial, ok := quotaNumber(b.InitialBudget); !ok || initial <= 0 {
+			return nil, nil
+		}
+		used, ok := quotaPercent(b.UsagePercentage)
+		if !ok {
+			return nil, &APICallError{Kind: "parse"}
+		}
+		remaining := 100 - used
+		w := QuotaWindow{Name: name, WindowMinutes: minutes, UsedPercent: &used, RemainingPercent: &remaining}
+		if reached := used >= 100; reached {
+			w.LimitReached = &reached
+		}
+		if reset, ok := quotaTime(b.ResetAt); ok {
+			w.ResetAt = reset
+		}
+		return &w, nil
 	}
-	if initial, ok := quotaNumber(vb.InitialBudget); !ok || initial <= 0 {
-		return nil, nil
-	}
-	used, ok := quotaPercent(vb.UsagePercentage)
-	if !ok {
-		return nil, &APICallError{Kind: "parse"}
-	}
-	remaining := 100 - used
 	minutes := 43200
-	w := QuotaWindow{
-		Name:             MistralVibeMonthlyName,
-		WindowMinutes:    &minutes,
-		UsedPercent:      &used,
-		RemainingPercent: &remaining,
+	vibe, err := window(body.VibeBudget, MistralVibeMonthlyName, &minutes)
+	if err != nil || vibe == nil {
+		// Without a Vibe allowance the account has nothing to track.
+		return nil, err
 	}
-	if reached := used >= 100; reached {
-		w.LimitReached = &reached
+	out := []QuotaWindow{*vibe}
+	// The API budget has no window_minutes on purpose: duration-based logic
+	// (fleet availability, overview, routing) must only see the Vibe window.
+	if api, apiErr := window(body.APIBudget, MistralAPIMonthlyName, nil); apiErr == nil && api != nil {
+		out = append(out, *api)
 	}
-	if reset, ok := quotaTime(vb.ResetAt); ok {
-		w.ResetAt = reset
-	}
-	return []QuotaWindow{w}, nil
+	return out, nil
+}
+
+// IsMistralAPIWindow reports the informational API budget window, which never
+// decides whether a Vibe login is usable.
+func IsMistralAPIWindow(w QuotaWindow) bool {
+	return strings.EqualFold(strings.TrimSpace(w.Name), MistralAPIMonthlyName)
 }
 
 // FetchMistralVibeBudget makes one read-only billing call with the account's

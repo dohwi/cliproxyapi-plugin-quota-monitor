@@ -322,6 +322,7 @@ var I18N = {
     'q.fiveHour': '5시간 제한',
     'q.daily': '일간 제한',
     'q.monthly': '월간 제한',
+    'q.apiMonthly': 'API 월간 예산',
     'fleet.monthly': '월간',
     'grp.mistral': 'Vibe 월간 한도',
     'fleet.mistral': 'Mistral',
@@ -495,6 +496,7 @@ var I18N = {
     'q.fiveHour': '5-hour limit',
     'q.daily': 'Daily limit',
     'q.monthly': 'Monthly limit',
+    'q.apiMonthly': 'API monthly budget',
     'fleet.monthly': '30d',
     'grp.mistral': 'Vibe monthly allowance',
     'fleet.mistral': 'Mistral',
@@ -669,6 +671,7 @@ var I18N = {
     'q.fiveHour': '5 小时限额',
     'q.daily': '每日限额',
     'q.monthly': '每月限额',
+    'q.apiMonthly': 'API 每月预算',
     'fleet.monthly': '月',
     'grp.mistral': 'Vibe 每月额度',
     'fleet.mistral': 'Mistral',
@@ -1193,6 +1196,11 @@ function effectiveUsed(w) {
   return null;
 }
 
+// Mistral's API budget is shown for reference only; card state follows the Vibe allowance.
+function isMistralAPIWindow(w) { return String(w && w.name || '').toLowerCase() === 'api-monthly'; }
+function mistralStatusWindows(windows) {
+  return (Array.isArray(windows) ? windows : []).filter(function(w) { return !isMistralAPIWindow(w); });
+}
 function isOpDisabled(op) {
   return !!(op && (op.disabled === true || String(op.status || '').trim().toLowerCase() === 'disabled'));
 }
@@ -1204,6 +1212,7 @@ function getCanonicalStatus(acc) {
   var windows = pKey === 'codex'
     ? codexAccountStatusWindows(acc)
     : (pKey === 'claude' ? displayedQuotaWindows(acc) : (Array.isArray(acc.windows) ? acc.windows : []));
+  if (pKey === 'mistral') windows = mistralStatusWindows(windows);
 
   if (isOpDisabled(op)) return { key: 'disabled', label: t('st.disabled'), tone: 'chip-disabled' };
 
@@ -1431,7 +1440,7 @@ function displayedCodexWindows(windows) {
 function quotaWindowRole(w, provider) {
   var providerKey = getProviderKey(provider);
   if (providerKey === 'codex') return codexWindowRole(w);
-  if (providerKey === 'mistral') return Number(w && w.window_minutes) === 43200 || /monthly/i.test(String(w && w.name || '')) ? 'long' : 'other';
+  if (providerKey === 'mistral') return !isMistralAPIWindow(w) && (Number(w && w.window_minutes) === 43200 || /^monthly$/i.test(String(w && w.name || ''))) ? 'long' : 'other';
   if (providerKey === 'antigravity' && w && w.window_minutes != null && w.window_minutes !== '') {
     var period = Number(w.window_minutes);
     return period === 10080 ? 'long' : (period === 300 ? 'short' : 'other');
@@ -1463,6 +1472,8 @@ function displayedQuotaState(acc) {
     wins = wins.filter(function(w) { return /gemini/i.test(String(w && w.name || '')); });
   } else if (pKey === 'codex') {
     wins = codexAccountStatusWindows(acc);
+  } else if (pKey === 'mistral') {
+    wins = mistralStatusWindows(wins);
   }
   var hasValue = false, minRemaining = null, shortRemaining = null, longRemaining = null;
   for (var i = 0; i < wins.length; i++) {
@@ -2627,7 +2638,7 @@ function groupQuotaWindows(windows, provider) {
       group = 'claude';
       if (kind) { add('claude', t('grp.claude'), kind, w); return; }
     } else if (key === 'mistral') {
-      kind = (Number(w.window_minutes) === 43200 || /monthly/i.test(low)) ? 'monthly' : null;
+      kind = isMistralAPIWindow(w) ? 'api-monthly' : ((Number(w.window_minutes) === 43200 || /monthly/i.test(low)) ? 'monthly' : null);
       group = 'mistral';
     } else if (key === 'codex') {
       if (isCodexAccountWindow(w)) {
@@ -2661,7 +2672,7 @@ function quotaKindLabel(kind) {
   var labels = {
     'gemini-weekly':weekly, 'gemini-five-hour':five,
     'claude-weekly':weekly, 'claude-five-hour':five,
-    secondary:weekly, primary:five, monthly:t('q.monthly'),
+    secondary:weekly, primary:five, monthly:t('q.monthly'), 'api-monthly':t('q.apiMonthly'),
     weekly:weekly, 'five-hour':five,
     'imagegen-five-hour':'GPT Image · '+five, 'imagegen-daily':'GPT Image · '+daily,
     'imagegen-weekly':'GPT Image · '+weekly, imagegen:'GPT Image',

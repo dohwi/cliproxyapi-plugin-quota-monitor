@@ -208,7 +208,7 @@ func overviewDisabled(a quotamonitor.AccountQuota) bool {
 func overviewWindow(w quotamonitor.QuotaWindow, provider string) (name, family string, ok bool) {
 	label := strings.ToLower(strings.TrimSpace(w.Name + " " + w.LimitName))
 	label = strings.NewReplacer("_", "-", " ", "-").Replace(label)
-	if strings.Contains(label, "overage") || strings.Contains(label, "code-review") || strings.Contains(label, "codereview") {
+	if strings.Contains(label, "overage") || strings.Contains(label, "code-review") || strings.Contains(label, "codereview") || quotamonitor.IsMistralAPIWindow(w) {
 		return "", "", false
 	}
 	family = provider

@@ -280,6 +280,9 @@ func nextAccountProbeDue(a quotamonitor.AccountQuota, isCurrent bool, attemptedA
 		if isCodex && quotamonitor.IsCodexFeatureScopedWindow(w) {
 			continue
 		}
+		if quotamonitor.IsMistralAPIWindow(w) {
+			continue
+		}
 		exhausted := (w.LimitReached != nil && *w.LimitReached) ||
 			(w.Allowed != nil && !*w.Allowed) ||
 			(w.RemainingPercent != nil && *w.RemainingPercent <= 0) ||
@@ -1157,6 +1160,9 @@ func isAccountRoutableHealthy(a quotamonitor.AccountQuota) bool {
 			continue
 		}
 		if isCodex && quotamonitor.IsCodexFeatureScopedWindow(w) {
+			continue
+		}
+		if quotamonitor.IsMistralAPIWindow(w) {
 			continue
 		}
 		if isAG && !strings.Contains(name, "gemini") {
@@ -2458,6 +2464,9 @@ func reconcileOperationalAfterProbe(a *quotamonitor.AccountQuota, nowTime time.T
 			continue
 		}
 		if isCodex && !quotamonitor.IsCodexAccountWindow(w) {
+			continue
+		}
+		if quotamonitor.IsMistralAPIWindow(w) {
 			continue
 		}
 		if w.RemainingPercent != nil && *w.RemainingPercent > 0 {

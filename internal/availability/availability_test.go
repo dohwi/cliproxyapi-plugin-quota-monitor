@@ -1167,3 +1167,12 @@ func TestComputeMistralMonthlyAvailability(t *testing.T) {
 		}
 	}
 }
+
+func TestMistralAPIBudgetDoesNotDriveAvailability(t *testing.T) {
+	zero := 0.0
+	a := quotamonitor.AccountQuota{AccountKey: "m1", Provider: "mistral-vibe", Status: quotamonitor.StatusKnown,
+		Windows: []quotamonitor.QuotaWindow{availWin("monthly", 43200, 60), {Name: "api-monthly", RemainingPercent: &zero}}}
+	if e := availEntry(t, Compute([]quotamonitor.AccountQuota{a}), "mistral"); e.RemainingPercent != 60 {
+		t.Fatalf("entry %+v", e)
+	}
+}

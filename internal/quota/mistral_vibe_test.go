@@ -15,7 +15,7 @@ const mistralBudgetBody = `{"vibe_budget":{"usage_percentage":12.5,"initial_budg
 
 func TestParseMistralVibeBudget(t *testing.T) {
 	ws, err := ParseMistralVibeBudget([]byte(mistralBudgetBody))
-	if err != nil || len(ws) != 1 {
+	if err != nil || len(ws) != 2 {
 		t.Fatalf("windows=%+v err=%v", ws, err)
 	}
 	w := ws[0]
@@ -70,7 +70,7 @@ func TestFetchMistralVibeBudgetUsesAllowlistedAPICall(t *testing.T) {
 
 	c := NewClient(server.URL, "mgmt")
 	ws, err := c.FetchActiveQuota(context.Background(), AccountQuota{Provider: "mistral-vibe", AuthIndex: "abc"})
-	if err != nil || len(ws) != 1 || *ws[0].RemainingPercent != 87.5 {
+	if err != nil || len(ws) != 2 || *ws[0].RemainingPercent != 87.5 {
 		t.Fatalf("windows=%+v err=%v", ws, err)
 	}
 	if got["url"] != "https://api.mistral.ai/v1/billing/budget" || got["method"] != "GET" || got["auth_index"] != "abc" {
@@ -106,5 +106,19 @@ func TestMistralVibeAuthEntry(t *testing.T) {
 		if got := NormalizeMistralPlanType(in); got != want {
 			t.Fatalf("plan %q = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestParseMistralBudgetIncludesAPIBudget(t *testing.T) {
+	ws, err := ParseMistralVibeBudget([]byte(mistralBudgetBody))
+	if err != nil || len(ws) != 2 {
+		t.Fatalf("windows=%+v err=%v", ws, err)
+	}
+	api := ws[1]
+	if !IsMistralAPIWindow(api) || api.WindowMinutes != nil || *api.RemainingPercent != 10 || api.ResetAt == nil {
+		t.Fatalf("api window %+v", api)
+	}
+	if IsMistralAPIWindow(ws[0]) {
+		t.Fatal("vibe window misclassified")
 	}
 }
