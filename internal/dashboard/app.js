@@ -321,7 +321,8 @@ var I18N = {
     'q.weekly': '주간 제한',
     'q.fiveHour': '5시간 제한',
     'q.daily': '일간 제한',
-    'q.monthly': '월간 사용량',
+    'q.monthly': '월간 제한',
+    'fleet.monthly': '월간',
     'grp.mistral': 'Vibe 월간 한도',
     'fleet.mistral': 'Mistral',
     'q.oauthApps': 'OAuth 앱',
@@ -493,7 +494,8 @@ var I18N = {
     'q.weekly': 'Weekly limit',
     'q.fiveHour': '5-hour limit',
     'q.daily': 'Daily limit',
-    'q.monthly': 'Monthly usage',
+    'q.monthly': 'Monthly limit',
+    'fleet.monthly': '30d',
     'grp.mistral': 'Vibe monthly allowance',
     'fleet.mistral': 'Mistral',
     'q.oauthApps': 'OAuth apps',
@@ -666,7 +668,8 @@ var I18N = {
     'q.weekly': '周限额',
     'q.fiveHour': '5 小时限额',
     'q.daily': '每日限额',
-    'q.monthly': '每月用量',
+    'q.monthly': '每月限额',
+    'fleet.monthly': '月',
     'grp.mistral': 'Vibe 每月额度',
     'fleet.mistral': 'Mistral',
     'q.oauthApps': 'OAuth 应用',
@@ -2489,7 +2492,7 @@ function renderFleetAvailability(entries) {
         if (c.shortVal !== null) mRows += renderMetricRow(t('fleet.short'), c.shortVal);
         if (c.weeklyVal !== null) mRows += renderMetricRow(t('fleet.weekly'), c.weeklyVal);
       } else {
-        mRows += renderMetricRow('', c.rem);
+        mRows += renderMetricRow(getProviderKey(c.provider) === 'mistral' ? t('fleet.monthly') : '', c.rem);
       }
       body = '<div class="fleet-chip-rows">' + mRows + '</div>';
     }
