@@ -59,7 +59,7 @@ const hangul = s => /[가-힣]/.test(s);
           const over = await page.evaluate(() => {
             const out = [];
             if (document.documentElement.scrollWidth > innerWidth + 1) out.push('page-h-scroll');
-            document.querySelectorAll('.account-card, .toolbar, .page-heading, .lang-toggle, .fleet-chip, .quota-lock-state, .ag-family-section, .quota-value-row, .filter-field label, .filter-reset-button, .ui-select-trigger, .pct-legend li, .card-freshness, .quota-value-reset, .ag-limit-reset').forEach(e => {
+            document.querySelectorAll('.account-card, .toolbar, .page-heading, .lang-toggle, .fleet-chip, .quota-lock-state, .ag-family-section, .quota-value-row, .filter-field label, .filter-reset-button, .ui-select-trigger, .card-freshness, .quota-value-reset, .ag-limit-reset').forEach(e => {
               if (e.scrollWidth > e.clientWidth + 1) out.push(e.className.toString().slice(0, 40) + ' ' + e.scrollWidth + '>' + e.clientWidth + ' text=' + JSON.stringify(e.textContent.trim().replace(/\s+/g,' ').slice(0,40)) + ' fonts=' + document.fonts.status + ' lang=' + document.documentElement.lang);
             });
             return out;

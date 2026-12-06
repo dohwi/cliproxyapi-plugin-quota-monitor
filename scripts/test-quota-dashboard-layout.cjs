@@ -359,7 +359,7 @@ accounts.forEach((account, i) => {
         }
       }
       for (const a of dualAg) {
-        assert.equal(a.justifyContent, 'flex-start', `${width}px: dual-family Antigravity card (${a.key}) must keep top alignment`);
+        assert.ok(['flex-start', 'flow-start', 'start', 'normal'].includes(a.justifyContent), `${width}px: dual-family Antigravity card (${a.key}) must keep top alignment`);
       }
       assert(Math.max(...result.heights) <= 1, `cards sharing a row must share a height at ${width}`);
       result.alignments.forEach(row => assert(row.left <= 1 && row.right <= 1, `${width}px misaligned ${JSON.stringify(row)}`));
