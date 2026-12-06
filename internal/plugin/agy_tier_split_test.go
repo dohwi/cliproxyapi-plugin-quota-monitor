@@ -653,3 +653,30 @@ func TestModelPoolShrinkSwapHysteresisPreventsFlapping(t *testing.T) {
 		t.Fatalf("shrink cycle 3 should commit split into 2 pools, got %d: %+v", len(avail), avail)
 	}
 }
+
+// Before the host model registry is ready (e.g. right after a restart) an AI
+// Pro Trial account has no Models, yet its quota response carries only the
+// Gemini group. The card must not flash an empty Claude section meanwhile,
+// while a paid account that reports a Claude group keeps it.
+func TestSanitizeHidesClaudeForGeminiOnlyWindowsBeforeModels(t *testing.T) {
+	g5, gw, cw := 95.3, 97.6, 0.0
+	gemini := []quotamonitor.QuotaWindow{
+		{Name: "Gemini Models / Five Hour Limit Remaining", RemainingPercent: &g5},
+		{Name: "Gemini Models / Weekly Limit Remaining", RemainingPercent: &gw},
+	}
+	paid := append(append([]quotamonitor.QuotaWindow(nil), gemini...), quotamonitor.QuotaWindow{Name: "Claude and GPT models / Weekly Limit Remaining", RemainingPercent: &cw})
+	safe := sanitizeAccounts([]quotamonitor.AccountQuota{
+		{AccountKey: "trial", Provider: "antigravity", PlanType: "pro", Account: "t@x.com", Status: quotamonitor.StatusKnown, Windows: gemini},
+		{AccountKey: "paid", Provider: "antigravity", PlanType: "pro", Account: "p@x.com", Status: quotamonitor.StatusKnown, Windows: paid},
+		{AccountKey: "fresh", Provider: "antigravity", PlanType: "pro", Account: "f@x.com", Status: quotamonitor.StatusKnown},
+	})
+	if s := safe[0]; s.ClaudeSupported == nil || *s.ClaudeSupported {
+		t.Fatalf("gemini-only trial before models must set claude_supported=false: %+v", s)
+	}
+	if s := safe[1]; s.ClaudeSupported != nil || len(s.Windows) != 3 {
+		t.Fatalf("paid account with a Claude group must keep Claude: %+v", s)
+	}
+	if s := safe[2]; s.ClaudeSupported != nil {
+		t.Fatalf("account without measured windows keeps Claude assumed: %+v", s)
+	}
+}

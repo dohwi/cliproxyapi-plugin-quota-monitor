@@ -2389,6 +2389,37 @@ func TestAntigravitySupportsClaudeAndFilterWindows(t *testing.T) {
 			want: true,
 		},
 	}
+	r100, r0 := 100.0, 0.0
+	geminiOnly := []QuotaWindow{
+		{Name: "Gemini Models / Five Hour Limit Remaining", RemainingPercent: &r100},
+		{Name: "Gemini Models / Weekly Limit Remaining", RemainingPercent: &r0},
+	}
+	withClaude := append(append([]QuotaWindow(nil), geminiOnly...), QuotaWindow{Name: "Claude and GPT models / Weekly Limit Remaining", RemainingPercent: &r0})
+	withGeneric := append(append([]QuotaWindow(nil), geminiOnly...), QuotaWindow{Name: "Weekly", RemainingPercent: &r100})
+	unmeasured := []QuotaWindow{{Name: "Gemini Models / Five Hour Limit Remaining"}}
+	cardCases := []struct {
+		name string
+		acc  AccountQuota
+		want bool
+	}{
+		{name: "pro without models but gemini-only windows is gemini-only", acc: AccountQuota{Provider: "antigravity", PlanType: "pro", Windows: geminiOnly}, want: false},
+		{name: "unknown plan without models but gemini-only windows is gemini-only", acc: AccountQuota{Provider: "antigravity", Windows: geminiOnly}, want: false},
+		{name: "pro without models with claude window supports claude", acc: AccountQuota{Provider: "antigravity", PlanType: "pro", Windows: withClaude}, want: true},
+		{name: "generic window keeps claude assumed", acc: AccountQuota{Provider: "antigravity", PlanType: "pro", Windows: withGeneric}, want: true},
+		{name: "only unmeasured windows keeps claude assumed", acc: AccountQuota{Provider: "antigravity", PlanType: "pro", Windows: unmeasured}, want: true},
+		{name: "known models win over gemini-only windows", acc: AccountQuota{Provider: "antigravity", PlanType: "ultra", Models: []string{"claude-opus-5-5"}, Windows: geminiOnly}, want: true},
+		{name: "lite tier stays gemini-only even with claude windows", acc: AccountQuota{Provider: "antigravity", PlanType: "pro", ModelTier: AntigravityTierLite, Windows: withClaude}, want: false},
+		{name: "no windows keeps claude assumed", acc: AccountQuota{Provider: "antigravity", PlanType: "pro"}, want: true},
+	}
+	for _, tc := range cardCases {
+		if got := AntigravityCardShowsClaude(tc.acc); got != tc.want {
+			t.Errorf("%s: AntigravityCardShowsClaude = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	// Fleet/overview support stays plan-based until models are known.
+	if !AntigravitySupportsClaude(AccountQuota{Provider: "antigravity", PlanType: "pro", Windows: geminiOnly}) {
+		t.Errorf("AntigravitySupportsClaude must not be narrowed by gemini-only windows")
+	}
 	for _, tc := range cases {
 		if got := AntigravitySupportsClaude(tc.acc); got != tc.want {
 			t.Errorf("%s: AntigravitySupportsClaude = %v, want %v", tc.name, got, tc.want)

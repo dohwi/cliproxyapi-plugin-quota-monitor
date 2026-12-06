@@ -1175,6 +1175,20 @@ func TestEndpointDTOSafeEnum(t *testing.T) {
 		t.Errorf("label override: auth_index=1 got %q but label was warp2 and proxy_url was empty; proxy_url must win", nameToAcc["1"])
 	}
 
+	// The dashboard DTO folds unresolved endpoints into direct.
+	for i, a := range accs {
+		want := quotamonitor.EndpointKind(expected[a.AuthIndex])
+		if want == quotamonitor.EndpointUnknown {
+			want = quotamonitor.EndpointDirect
+		}
+		if safe[i].Endpoint != want {
+			t.Errorf("safe auth_index=%s: endpoint=%q, want %q", a.AuthIndex, safe[i].Endpoint, want)
+		}
+		if safe[i].Endpoint == quotamonitor.EndpointUnknown {
+			t.Errorf("safe auth_index=%s must never expose unknown", a.AuthIndex)
+		}
+	}
+
 	// JSON must only contain allowlisted enum strings for the endpoint field
 	labelRE := regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$`)
 	for i, sa := range safe {
