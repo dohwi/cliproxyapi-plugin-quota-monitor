@@ -29,7 +29,7 @@ import (
 
 const (
 	pluginName                = "quota-monitor"
-	pluginVersion             = "0.10.4"
+	pluginVersion             = "0.10.5"
 	pluginAuthor              = "dohwi"
 	pluginRepo                = "https://github.com/dohwi/cliproxyapi-plugin-quota-monitor"
 	pluginSchemaVersion       = 6
@@ -1310,6 +1310,18 @@ func currentAccountKeys(in []quotamonitor.AccountQuota) map[string]string {
 	return currentSelectionKeys(currentAccountSelection(in))
 }
 
+// displayEndpoint folds an unresolved endpoint into direct for the dashboard.
+// An account whose proxy_url cannot be safely labelled (IP or dotted host,
+// credentials in the URL, malformed value, unmatched auth file) is shown as
+// direct instead of a separate "Endpoint unknown" group. Only the label
+// changes; routing is always applied by CLIProxyAPI itself.
+func displayEndpoint(ep quotamonitor.EndpointKind) quotamonitor.EndpointKind {
+	if ep == "" || ep == quotamonitor.EndpointUnknown {
+		return quotamonitor.EndpointDirect
+	}
+	return ep
+}
+
 func sanitizeAccounts(in []quotamonitor.AccountQuota) []safeAccount {
 	return sanitizeAccountsWithSelection(in, currentAccountSelection(in))
 }
@@ -1331,14 +1343,14 @@ func sanitizeAccountsWithSelection(in []quotamonitor.AccountQuota, currentByProv
 			ErrorKind:        a.ErrorKind,
 			LastSuccess:      a.LastSuccessAt,
 			ObservedAt:       a.ObservedAt,
-			Endpoint:         a.Endpoint,
+			Endpoint:         displayEndpoint(a.Endpoint),
 			PlanType:         sanitizePlanType(a.Provider, a.PlanType),
 			ModelTier:        sanitizeModelTier(a.Provider, a.ModelTier),
 			ModelCount:       len(quotamonitor.NormalizeModelList(a.Models)),
 			APICredits:       a.APICredits,
 			ResetCredits:     a.ResetCredits,
 		}
-		if strings.EqualFold(strings.TrimSpace(a.Provider), "antigravity") && !quotamonitor.AntigravitySupportsClaude(a) {
+		if strings.EqualFold(strings.TrimSpace(a.Provider), "antigravity") && !quotamonitor.AntigravityCardShowsClaude(a) {
 			supported := false
 			x.ClaudeSupported = &supported
 		}
