@@ -1189,6 +1189,11 @@ function mistralStatusWindows(windows) {
 function isOpDisabled(op) {
   return !!(op && (op.disabled === true || String(op.status || '').trim().toLowerCase() === 'disabled'));
 }
+function visibleAccounts(accounts) {
+  return (Array.isArray(accounts) ? accounts : []).filter(function(acc) {
+    return !(acc && isOpDisabled(acc.operational));
+  });
+}
 // Req 2: Canonical status — precedence: disabled>error>limited>warning>stale>active>pending>unknown
 function getCanonicalStatus(acc) {
   if (!acc) return { key: 'unknown', label: t('st.unknown'), tone: 'chip-unknown' };
@@ -2146,7 +2151,9 @@ function loadDashboard(isInitial) {
         return;
       }
 
-      var incomingAccounts = Array.isArray(data.accounts) ? data.accounts : [];
+      // Disabled accounts never get cards, counts or filter entries (the fleet
+      // header and overview already exclude them server-side).
+      var incomingAccounts = visibleAccounts(data.accounts);
 
       // Empty startup remains atomic. After the first complete snapshot, an
       // in-progress refresh may expose account-local progressive updates while
