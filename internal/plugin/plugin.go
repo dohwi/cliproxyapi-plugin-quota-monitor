@@ -29,7 +29,7 @@ import (
 
 const (
 	pluginName                = "quota-monitor"
-	pluginVersion             = "0.9.13"
+	pluginVersion             = "0.11.0"
 	pluginAuthor              = "dohwi"
 	pluginRepo                = "https://github.com/dohwi/cliproxyapi-plugin-quota-monitor"
 	pluginSchemaVersion       = 6
@@ -167,7 +167,9 @@ func classifyAccountTier(a quotamonitor.AccountQuota, isCurrent bool) probeTier 
 		}
 		nameLow := strings.ToLower(w.Name)
 		isLong := minutes == 10080 || strings.Contains(nameLow, "week") ||
-			strings.Contains(nameLow, "secondary")
+			strings.Contains(nameLow, "secondary") ||
+			// Mistral Vibe's only window is the monthly allowance.
+			(strings.EqualFold(strings.TrimSpace(a.Provider), quotamonitor.MistralVibeProvider) && minutes == 43200)
 		if isCodex {
 			isLong = quotamonitor.CodexWindowKind(w) == quotamonitor.CodexWeekly
 		} else if isAG && w.WindowMinutes != nil {
@@ -276,6 +278,9 @@ func nextAccountProbeDue(a quotamonitor.AccountQuota, isCurrent bool, attemptedA
 	isCodex := strings.EqualFold(strings.TrimSpace(a.Provider), "codex")
 	for _, w := range a.Windows {
 		if isCodex && quotamonitor.IsCodexFeatureScopedWindow(w) {
+			continue
+		}
+		if quotamonitor.IsMistralAPIWindow(w) {
 			continue
 		}
 		exhausted := (w.LimitReached != nil && *w.LimitReached) ||
@@ -1094,6 +1099,16 @@ func accountUnitKey(a quotamonitor.AccountQuota) string {
 	return p
 }
 
+// safeAccountLabel masks e-mail style identities. A Mistral Vibe account
+// without an e-mail keeps the allowlisted "Vibe <8 hex>" label unmasked.
+func safeAccountLabel(a quotamonitor.AccountQuota) string {
+	if strings.EqualFold(strings.TrimSpace(a.Provider), quotamonitor.MistralVibeProvider) &&
+		quotamonitor.MistralVibeAccountLabel("("+strings.TrimPrefix(a.Account, "Vibe ")+")") == a.Account {
+		return a.Account
+	}
+	return maskAccount(a.Account)
+}
+
 // accountName bounds the raw identity for display: trimmed, control characters
 // dropped, at most 128 runes.
 func accountName(s string) string {
@@ -1167,6 +1182,9 @@ func isAccountRoutableHealthy(a quotamonitor.AccountQuota) bool {
 			continue
 		}
 		if isCodex && quotamonitor.IsCodexFeatureScopedWindow(w) {
+			continue
+		}
+		if quotamonitor.IsMistralAPIWindow(w) {
 			continue
 		}
 		if isAG && !strings.Contains(name, "gemini") {
@@ -1317,7 +1335,7 @@ func sanitizeAccountsWithSelection(in []quotamonitor.AccountQuota, currentByProv
 			Source:           a.Source,
 			AccountKey:       a.AccountKey,
 			Provider:         a.Provider,
-			Account:          maskAccount(a.Account),
+			Account:          safeAccountLabel(a),
 			AccountName:      accountName(a.Account),
 			Status:           a.Status,
 			Stale:            a.Stale,
@@ -2128,7 +2146,7 @@ func updateAccountProbeDue(st *stateData, accounts []quotamonitor.AccountQuota) 
 }
 
 // quotaProviders are the providers quota-monitor can actually measure.
-var quotaProviders = map[string]struct{}{"claude": {}, "codex": {}, "antigravity": {}}
+var quotaProviders = map[string]struct{}{"claude": {}, "codex": {}, "antigravity": {}, quotamonitor.MistralVibeProvider: {}}
 
 func isQuotaProvider(provider string) bool {
 	_, ok := quotaProviders[strings.ToLower(strings.TrimSpace(provider))]
@@ -2164,7 +2182,7 @@ func dedupeAccountsByKey(in []quotamonitor.AccountQuota) []quotamonitor.AccountQ
 
 func probeEligible(a quotamonitor.AccountQuota) bool {
 	return a.AccountKey != "" && a.AuthIndex != "" &&
-		(strings.EqualFold(a.Provider, "codex") || strings.EqualFold(a.Provider, "antigravity") || strings.EqualFold(a.Provider, "claude")) &&
+		isQuotaProvider(a.Provider) &&
 		!quotamonitor.AccountDisabled(a)
 }
 
@@ -2481,6 +2499,9 @@ func reconcileOperationalAfterProbe(a *quotamonitor.AccountQuota, nowTime time.T
 			continue
 		}
 		if isCodex && !quotamonitor.IsCodexAccountWindow(w) {
+			continue
+		}
+		if quotamonitor.IsMistralAPIWindow(w) {
 			continue
 		}
 		if w.RemainingPercent != nil && *w.RemainingPercent > 0 {
@@ -3205,6 +3226,9 @@ func mergeWindowFieldsByKey(previous, fresh []quotamonitor.QuotaWindow, windowKe
 			if incoming.ResetAt != nil {
 				base.ResetAt = clonePtr(incoming.ResetAt)
 			}
+			if incoming.BudgetUsed != nil {
+				base.BudgetUsed, base.BudgetTotal, base.Currency = clonePtr(incoming.BudgetUsed), clonePtr(incoming.BudgetTotal), incoming.Currency
+			}
 			if incoming.OverLimitPercent != nil {
 				base.OverLimitPercent = clonePtr(incoming.OverLimitPercent)
 			} else if incomingObserved && !incomingExhausted && !incomingContradictsRecovery {
@@ -3323,6 +3347,7 @@ func cloneAccounts(in []quotamonitor.AccountQuota) []quotamonitor.AccountQuota {
 				w.UsedPercent, w.RemainingPercent, w.OverLimitPercent = clonePtr(w.UsedPercent), clonePtr(w.RemainingPercent), clonePtr(w.OverLimitPercent)
 				w.LimitReached, w.Allowed = clonePtr(w.LimitReached), clonePtr(w.Allowed)
 				w.ResetAfterSec, w.ResetAt = clonePtr(w.ResetAfterSec), clonePtr(w.ResetAt)
+				w.BudgetUsed, w.BudgetTotal = clonePtr(w.BudgetUsed), clonePtr(w.BudgetTotal)
 			}
 		}
 		a.Operational = clonePtr(a.Operational)

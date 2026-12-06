@@ -205,11 +205,6 @@ var I18N = {
     'all': '전체',
     'all.count': '전체 ({n})',
     'fleet.aria': '전체 가용률',
-    'legend.aria': '남은 쿼터 색상 기준',
-    'legend.high': '60% 이상 여유',
-    'legend.med': '30–59% 보통',
-    'legend.warn': '10–29% 주의',
-    'legend.low': '10% 미만 부족',
     'fleet.antigravity_gemini': '안티그래비티 · Gemini',
     'fleet.antigravity_claude': '안티그래비티 · Claude',
     'fleet.antigravity_4_gemini': 'AGY (4) · Gemini',
@@ -231,6 +226,7 @@ var I18N = {
     'st.unknown': '미확인',
     'ep.unknown': 'Endpoint 미확인',
     'av.weekly': '주간 제한',
+    'av.monthly': '월간 한도 소진',
     'av.limitReached': '한도 도달',
     'av.runningLow': '소진 임박',
     'av.delayed': '정보 지연',
@@ -320,6 +316,11 @@ var I18N = {
     'q.weekly': '주간 제한',
     'q.fiveHour': '5시간 제한',
     'q.daily': '일간 제한',
+    'q.monthly': '월간 제한',
+    'q.apiMonthly': 'API 월간 예산',
+    'fleet.monthly': '월간',
+    'grp.mistral': 'Vibe 월간 한도',
+    'fleet.mistral': 'Mistral',
     'q.oauthApps': 'OAuth 앱',
     'q.default': '쿼터',
     'q.locked': '잠금',
@@ -372,11 +373,6 @@ var I18N = {
     'all': 'All',
     'all.count': 'All ({n})',
     'fleet.aria': 'Overall availability',
-    'legend.aria': 'Remaining quota color guide',
-    'legend.high': '60%+ plenty',
-    'legend.med': '30–59% moderate',
-    'legend.warn': '10–29% low',
-    'legend.low': 'Under 10% critical',
     'fleet.antigravity_gemini': 'Antigravity \u00b7 Gemini',
     'fleet.antigravity_claude': 'Antigravity \u00b7 Claude',
     'fleet.antigravity_4_gemini': 'AGY (4) \u00b7 Gemini',
@@ -399,6 +395,7 @@ var I18N = {
     'st.unknown': 'Unknown',
     'ep.unknown': 'Endpoint unknown',
     'av.weekly': 'Weekly limit',
+    'av.monthly': 'Monthly limit reached',
     'av.limitReached': 'Limit reached',
     'av.runningLow': 'Running low',
     'av.delayed': 'Data delayed',
@@ -488,6 +485,11 @@ var I18N = {
     'q.weekly': 'Weekly limit',
     'q.fiveHour': '5-hour limit',
     'q.daily': 'Daily limit',
+    'q.monthly': 'Monthly limit',
+    'q.apiMonthly': 'API monthly budget',
+    'fleet.monthly': '30d',
+    'grp.mistral': 'Vibe monthly allowance',
+    'fleet.mistral': 'Mistral',
     'q.oauthApps': 'OAuth apps',
     'q.default': 'Quota',
     'q.locked': 'Locked',
@@ -541,11 +543,6 @@ var I18N = {
     'all': '全部',
     'all.count': '全部（{n}）',
     'fleet.aria': '整体可用率',
-    'legend.aria': '剩余额度颜色说明',
-    'legend.high': '充足（60% 以上）',
-    'legend.med': '适中（30–59%）',
-    'legend.warn': '偏低（10–29%）',
-    'legend.low': '告急（低于 10%）',
     'fleet.antigravity_gemini': 'Antigravity \u00b7 Gemini',
     'fleet.antigravity_claude': 'Antigravity \u00b7 Claude',
     'fleet.antigravity_4_gemini': 'AGY (4) \u00b7 Gemini',
@@ -568,6 +565,7 @@ var I18N = {
     'st.unknown': '未知',
     'ep.unknown': '端点未知',
     'av.weekly': '周限额',
+    'av.monthly': '每月额度已用尽',
     'av.limitReached': '已达上限',
     'av.runningLow': '即将用尽',
     'av.delayed': '数据延迟',
@@ -657,6 +655,11 @@ var I18N = {
     'q.weekly': '周限额',
     'q.fiveHour': '5 小时限额',
     'q.daily': '每日限额',
+    'q.monthly': '每月限额',
+    'q.apiMonthly': 'API 每月预算',
+    'fleet.monthly': '月',
+    'grp.mistral': 'Vibe 每月额度',
+    'fleet.mistral': 'Mistral',
     'q.oauthApps': 'OAuth 应用',
     'q.default': '额度',
     'q.locked': '已锁定',
@@ -1028,6 +1031,7 @@ function formatProviderLabel(p) {
   if (lower === 'antigravity') return 'Antigravity';
   if (lower === 'codex') return 'Codex';
   if (lower === 'claude') return 'Claude';
+  if (lower === 'mistral-vibe' || lower === 'mistral') return 'Mistral';
   if (lower === 'openai compatible-b.ai' || lower === 'compatible-b.ai' || lower === 'b.ai') return 'b.ai';
   var s = String(p).trim();
   return s ? (s.charAt(0).toUpperCase() + s.slice(1)) : 'Unknown';
@@ -1039,6 +1043,7 @@ function getProviderKey(p) {
   if (lower === 'antigravity' || lower.indexOf('antigravity') !== -1) return 'antigravity';
   if (lower === 'codex' || lower.indexOf('codex') !== -1) return 'codex';
   if (lower === 'claude') return 'claude';
+  if (lower === 'mistral-vibe' || lower === 'mistral') return 'mistral';
   return 'unknown';
 }
 
@@ -1062,6 +1067,9 @@ function normalizePlanType(provider, raw) {
   if (key === 'antigravity') {
     return (s === 'ultra' || s === 'pro' || s === 'standard' || s === 'free') ? s : '';
   }
+  if (key === 'mistral') {
+    return (s === 'enterprise' || s === 'team' || s === 'pro' || s === 'edu' || s === 'free') ? s : '';
+  }
   return '';
 }
 
@@ -1072,6 +1080,10 @@ function formatPlanLabel(provider, plan) {
   if (key === 'antigravity') {
     var agLabels = { ultra: 'AI Ultra', pro: 'AI Pro', standard: 'Standard', free: 'Free' };
     return agLabels[p] || '';
+  }
+  if (key === 'mistral') {
+    var mvLabels = { enterprise: 'Enterprise', team: 'Team', pro: 'Pro', edu: 'Student', free: 'Free' };
+    return mvLabels[p] || '';
   }
   var labels = {
     ultra: 'Ultra',
@@ -1122,12 +1134,16 @@ function accountTierRank(acc) {
     var claudeRanks = { ultra: 0, max: 1, enterprise: 2, team: 3, pro: 4, free: 5 };
     return (plan && claudeRanks[plan] !== undefined) ? claudeRanks[plan] : 6;
   }
+  if (key === 'mistral') {
+    var mistralRanks = { enterprise: 0, team: 1, pro: 2, edu: 3, free: 4 };
+    return (plan && mistralRanks[plan] !== undefined) ? mistralRanks[plan] : 5;
+  }
   return 0;
 }
 
 function providerUnitRank(unit) {
   var key = getProviderKey(unit);
-  return key === 'antigravity' ? 0 : key === 'codex' ? 1 : key === 'claude' ? 2 : 3;
+  return key === 'antigravity' ? 0 : key === 'codex' ? 1 : key === 'claude' ? 2 : key === 'mistral' ? 3 : 4;
 }
 
 function providerIcon(provider, size) {
@@ -1140,6 +1156,8 @@ function providerIcon(provider, size) {
     result = '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true" focusable="false"><path d="M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z"></path></svg>';
   } else if (pk === 'codex') {
     result = '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true" focusable="false"><path d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z"></path></svg>';
+  } else if (pk === 'mistral') {
+    result = '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M17.143 3.429v3.428h-3.429v3.429h-3.428V6.857H6.857V3.43H3.43v13.714H0v3.428h10.286v-3.428H6.857v-3.429h3.429v3.429h3.429v-3.429h3.428v3.429h-3.428v3.428H24v-3.428h-3.43V3.429z"></path></svg>';
   } else if (pk === 'claude') {
     result = agFamilyIcon('claude').replace('class="ag-family-icon"', 'width="'+s+'" height="'+s+'"');
   } else {
@@ -1163,6 +1181,11 @@ function effectiveUsed(w) {
   return null;
 }
 
+// Mistral's API budget is shown for reference only; card state follows the Vibe allowance.
+function isMistralAPIWindow(w) { return String(w && w.name || '').toLowerCase() === 'api-monthly'; }
+function mistralStatusWindows(windows) {
+  return (Array.isArray(windows) ? windows : []).filter(function(w) { return !isMistralAPIWindow(w); });
+}
 function isOpDisabled(op) {
   return !!(op && (op.disabled === true || String(op.status || '').trim().toLowerCase() === 'disabled'));
 }
@@ -1174,6 +1197,7 @@ function getCanonicalStatus(acc) {
   var windows = pKey === 'codex'
     ? codexAccountStatusWindows(acc)
     : (pKey === 'claude' ? displayedQuotaWindows(acc) : (Array.isArray(acc.windows) ? acc.windows : []));
+  if (pKey === 'mistral') windows = mistralStatusWindows(windows);
 
   if (isOpDisabled(op)) return { key: 'disabled', label: t('st.disabled'), tone: 'chip-disabled' };
 
@@ -1401,6 +1425,7 @@ function displayedCodexWindows(windows) {
 function quotaWindowRole(w, provider) {
   var providerKey = getProviderKey(provider);
   if (providerKey === 'codex') return codexWindowRole(w);
+  if (providerKey === 'mistral') return !isMistralAPIWindow(w) && (Number(w && w.window_minutes) === 43200 || /^monthly$/i.test(String(w && w.name || ''))) ? 'long' : 'other';
   if (providerKey === 'antigravity' && w && w.window_minutes != null && w.window_minutes !== '') {
     var period = Number(w.window_minutes);
     return period === 10080 ? 'long' : (period === 300 ? 'short' : 'other');
@@ -1432,6 +1457,8 @@ function displayedQuotaState(acc) {
     wins = wins.filter(function(w) { return /gemini/i.test(String(w && w.name || '')); });
   } else if (pKey === 'codex') {
     wins = codexAccountStatusWindows(acc);
+  } else if (pKey === 'mistral') {
+    wins = mistralStatusWindows(wins);
   }
   var hasValue = false, minRemaining = null, shortRemaining = null, longRemaining = null;
   for (var i = 0; i < wins.length; i++) {
@@ -1446,7 +1473,10 @@ function displayedQuotaState(acc) {
   if (!hasValue) return { key:'pending', label:t('st.pending'), remaining:null };
   // Stable state contract: weekly/long-term exhaustion blocks the account,
   // while 5-hour/short-term exhaustion is a temporary quota-limit state.
-  if (longRemaining !== null && longRemaining <= 0) return { key:'unavailable', label:t('av.weekly'), remaining:longRemaining, reason:'weekly' };
+  if (longRemaining !== null && longRemaining <= 0) {
+    if (pKey === 'mistral') return { key:'unavailable', label:t('av.monthly'), remaining:longRemaining, reason:'monthly' };
+    return { key:'unavailable', label:t('av.weekly'), remaining:longRemaining, reason:'weekly' };
+  }
   if (shortRemaining !== null && shortRemaining <= 0) return { key:'limited', label:t('av.limitReached'), remaining:shortRemaining, reason:'5h' };
   if (minRemaining < 20) return { key:'warning', label:t('av.runningLow'), remaining:minRemaining };
   return { key:'active', label:t('st.active'), remaining:minRemaining };
@@ -1489,7 +1519,7 @@ function getAvailabilityState(acc) {
 // Sort accounts — provider primary, plan/tier secondary, endpoint tertiary, status quaternary.
 function providerRank(provider) {
   var key = getProviderKey(provider);
-  return key === 'antigravity' ? 0 : key === 'codex' ? 1 : key === 'claude' ? 2 : 3;
+  return key === 'antigravity' ? 0 : key === 'codex' ? 1 : key === 'claude' ? 2 : key === 'mistral' ? 3 : 4;
 }
 function sortAccountsByEndpoint(accounts) {
   var arr = accounts.slice();
@@ -2458,7 +2488,7 @@ function renderFleetAvailability(entries) {
         if (c.shortVal !== null) mRows += renderMetricRow(t('fleet.short'), c.shortVal);
         if (c.weeklyVal !== null) mRows += renderMetricRow(t('fleet.weekly'), c.weeklyVal);
       } else {
-        mRows += renderMetricRow('', c.rem);
+        mRows += renderMetricRow(getProviderKey(c.provider) === 'mistral' ? t('fleet.monthly') : '', c.rem);
       }
       body = '<div class="fleet-chip-rows">' + mRows + '</div>';
     }
@@ -2592,6 +2622,9 @@ function groupQuotaWindows(windows, provider) {
       kind = claudeWindowKind(w);
       group = 'claude';
       if (kind) { add('claude', t('grp.claude'), kind, w); return; }
+    } else if (key === 'mistral') {
+      kind = isMistralAPIWindow(w) ? 'api-monthly' : ((Number(w.window_minutes) === 43200 || /monthly/i.test(low)) ? 'monthly' : null);
+      group = 'mistral';
     } else if (key === 'codex') {
       if (isCodexAccountWindow(w)) {
         var role = codexWindowRole(w);
@@ -2624,7 +2657,7 @@ function quotaKindLabel(kind) {
   var labels = {
     'gemini-weekly':weekly, 'gemini-five-hour':five,
     'claude-weekly':weekly, 'claude-five-hour':five,
-    secondary:weekly, primary:five,
+    secondary:weekly, primary:five, monthly:t('q.monthly'), 'api-monthly':t('q.apiMonthly'),
     weekly:weekly, 'five-hour':five,
     'imagegen-five-hour':'GPT Image · '+five, 'imagegen-daily':'GPT Image · '+daily,
     'imagegen-weekly':'GPT Image · '+weekly, imagegen:'GPT Image',
@@ -2785,6 +2818,17 @@ function renderAntigravityQuota(windows, acc) {
   return '<div class="quota-group"><div class="ag-family-stack'+(hideClaude ? ' is-single' : '')+'">'+renderAGFamilySection('gemini',windows)+(hideClaude ? '' : renderAGFamilySection('claude',windows))+'</div></div>';
 }
 
+// " · $0.03 / $15" for money budgets (Mistral); empty otherwise.
+function formatBudgetAmount(w) {
+  var used = parseFiniteNumber(w && w.budget_used), total = parseFiniteNumber(w && w.budget_total);
+  if (used === null || total === null || total <= 0) return '';
+  var cur = /^[A-Z]{3}$/.test(String(w.currency || '')) ? w.currency : 'USD';
+  var fmt = function(v) {
+    try { return new Intl.NumberFormat(currentLang === 'ko' ? 'ko-KR' : 'en-US', { style: 'currency', currency: cur, minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }).format(v); }
+    catch (e) { return v.toFixed(2) + ' ' + cur; }
+  };
+  return ' · ' + fmt(used) + ' / ' + fmt(total);
+}
 function renderQuotaPercentages(group, provider, accountStatus) {
   var items = (group && Array.isArray(group.windows)) ? group.windows.slice() : [];
   var key = getProviderKey(provider);
@@ -2818,7 +2862,7 @@ function renderQuotaPercentages(group, provider, accountStatus) {
     html += '<div class="quota-value-row'+(locked?' is-locked':'')+'" data-kind="'+esc(item.kind)+'">'+
       '<span class="quota-value-label">'+esc(label)+'</span>'+
       '<span class="quota-value-number" data-window-name="'+esc(String(item.window.name||item.window.kind||''))+'" data-window-role="value" style="color:'+st.color+';" aria-label="'+esc(t('q.leftAria', { label: label, v: unknown?t('st.unknown'):fmtPct(st.remaining) }))+'">'+esc(unknown?'—':(locked?t('q.locked'):fmtPct(st.remaining)))+'</span>'+
-      '<span class="quota-value-reset" data-window-name="'+esc(String(item.window.name||item.window.kind||''))+'" data-window-role="reset">'+esc(formatRelativeReset(item.window))+'</span></div>';
+      '<span class="quota-value-reset" data-window-name="'+esc(String(item.window.name||item.window.kind||''))+'" data-window-role="reset">'+esc(formatRelativeReset(item.window)+formatBudgetAmount(item.window))+'</span></div>';
   });
   return html+'</div></section>';
 }
@@ -2959,7 +3003,7 @@ function renderAccounts(accounts) {
     metaLeft.className = 'card-meta-left';
     var provEl = document.createElement('span');
     var isAgSecondary = pKey === 'antigravity' && (planType === 'free' || modelTier === 'lite' || (planType === 'pro' && acc.claude_supported === false));
-    var provBadgeClass = pKey === 'antigravity' ? ('badge-provider-antigravity' + (isAgSecondary ? ' badge-provider-antigravity-38' : '')) : (pKey === 'codex' ? 'badge-provider-codex' : (pKey === 'claude' ? 'badge-provider-claude' : 'badge-provider-default'));
+    var provBadgeClass = pKey === 'antigravity' ? ('badge-provider-antigravity' + (isAgSecondary ? ' badge-provider-antigravity-38' : '')) : (pKey === 'codex' ? 'badge-provider-codex' : (pKey === 'claude' ? 'badge-provider-claude' : (pKey === 'mistral' ? 'badge-provider-mistral' : 'badge-provider-default')));
     provEl.className = 'badge-provider ' + provBadgeClass;
     var provBaseLabel = (pKey === 'antigravity' && planType) ? formatProviderLabel(acc.provider) : accountProviderUnit(acc);
     var planDisplay = formatPlanLabel(pKey, planType);
@@ -2998,7 +3042,7 @@ function renderAccounts(accounts) {
     }
 
     header.appendChild(iden);
-    if (acc.account_key && acc.refresh_supported !== false && ['codex', 'claude', 'antigravity'].indexOf(pKey) >= 0 && availability.key !== 'disabled') {
+    if (acc.account_key && acc.refresh_supported !== false && ['codex', 'claude', 'antigravity', 'mistral'].indexOf(pKey) >= 0 && availability.key !== 'disabled') {
       var refreshBtn = document.createElement('button');
       refreshBtn.type = 'button';
       refreshBtn.className = 'btn btn-secondary card-refresh';

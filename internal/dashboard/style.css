@@ -45,6 +45,7 @@
     --prov-ag38-text: #2563a8;
     --prov-codex-text: #0f6b64;
     --prov-claude-text: #a44a2c;
+    --prov-mistral-text: #c2410c;
     --prov-neutral-text: #3f3f46;
 
     /* Soft tinted 4px badge / notice tokens */
@@ -338,6 +339,7 @@
   .badge-provider-antigravity-38 { color: var(--prov-ag38-text); }
   .badge-provider-codex       { color: var(--prov-codex-text); }
   .badge-provider-claude      { color: var(--prov-claude-text); }
+  .badge-provider-mistral     { color: var(--prov-mistral-text); }
   .badge-provider-default     { color: var(--prov-neutral-text); }
   .badge-provider svg { width: 16px; height: 16px; display: inline-flex; align-self: center; flex-shrink: 0; }
   .prov-name { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
@@ -445,15 +447,6 @@
 
   /* ===================== Card body (appended design layer, grouped by area) ===================== */
 
-  /* ---- Colour legend (quiet footer reference below the account cards) ---- */
-  .pct-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; margin: 16px 0 4px; padding: 12px 12px 0; border-top: 1px solid var(--divider); list-style: none; color: var(--muted); font-size: 12px; line-height: 16px; }
-  @media (max-width: 559px) { .pct-legend { display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); justify-content: center; gap: 4px 20px; margin: 12px 0 0; padding: 12px 8px 0; } .pct-legend li { white-space: normal; } }
-  .pct-legend li { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-  .pct-legend-dot { width: 8px; height: 8px; border-radius: 4px; flex: 0 0 auto; }
-  .pct-legend-dot.is-high { background: var(--pct-high); }
-  .pct-legend-dot.is-med { background: var(--pct-med); }
-  .pct-legend-dot.is-warn { background: var(--pct-warn); }
-  .pct-legend-dot.is-low { background: var(--pct-low); }
 
   /* ---- Dividers: one hairline under the card header and nothing else inside the card body ---- */
   .quota-group, .ag-family-section, .ag-family-section.is-locked, .ag-family-section:first-child,
@@ -727,7 +720,7 @@
     --err: #ef4444;
 
     --prov-ag-text: #b3a1ec;  --prov-ag38-text: #7cb3f5;  --prov-codex-text: #6fd3ae;
-    --prov-claude-text: #e8996f;  --prov-neutral-text: #d4d4d8;
+    --prov-claude-text: #e8996f;  --prov-mistral-text: #fb9a52;  --prov-neutral-text: #d4d4d8;
 
     --status-active-bg: rgb(16 185 129 / .15);  --status-active-border: rgb(16 185 129 / .3);  --status-active-text: #34d399;
     --status-pending-bg: rgb(56 189 248 / .14); --status-pending-border: rgb(56 189 248 / .3);  --status-pending-text: #7dd3fc;

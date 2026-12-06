@@ -1150,3 +1150,29 @@ func TestComputeAntigravityOperationalQuotaExhaustionWithSubPercentResidual(t *t
 		}
 	})
 }
+
+func TestComputeMistralMonthlyAvailability(t *testing.T) {
+	a := quotamonitor.AccountQuota{AccountKey: "m1", Provider: "mistral-vibe", PlanType: "edu", Status: quotamonitor.StatusKnown,
+		Windows: []quotamonitor.QuotaWindow{availWin("monthly", 43200, 87.5)}}
+	e := availEntry(t, Compute([]quotamonitor.AccountQuota{a}), "mistral")
+	if e.Label != "Mistral" || e.RemainingPercent != 87.5 || e.Accounts != 1 || e.ShortRemainingPercent != nil || e.WeeklyRemainingPercent != nil {
+		t.Fatalf("entry %+v", e)
+	}
+	if len(e.Tiers) != 1 || e.Tiers[0].Label != "Student" {
+		t.Fatalf("tiers %+v", e.Tiers)
+	}
+	for _, x := range Compute(nil) {
+		if x.Key == "mistral" {
+			t.Fatal("no mistral entry without a mistral account")
+		}
+	}
+}
+
+func TestMistralAPIBudgetDoesNotDriveAvailability(t *testing.T) {
+	zero := 0.0
+	a := quotamonitor.AccountQuota{AccountKey: "m1", Provider: "mistral-vibe", Status: quotamonitor.StatusKnown,
+		Windows: []quotamonitor.QuotaWindow{availWin("monthly", 43200, 60), {Name: "api-monthly", RemainingPercent: &zero}}}
+	if e := availEntry(t, Compute([]quotamonitor.AccountQuota{a}), "mistral"); e.RemainingPercent != 60 {
+		t.Fatalf("entry %+v", e)
+	}
+}

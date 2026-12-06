@@ -249,3 +249,16 @@ func TestBuildExcludesUnsupportedAntigravityTrialFromClaudeOverview(t *testing.T
 		t.Fatalf("antigravity claude overview = %+v, want only paid account (count=1, 80%%)", got[4])
 	}
 }
+
+func TestBuildMistralMonthly(t *testing.T) {
+	minutes, remaining := 43200, 40.0
+	acc := quotamonitor.AccountQuota{Provider: "mistral-vibe", Windows: []quotamonitor.QuotaWindow{{Name: "monthly", WindowMinutes: &minutes, RemainingPercent: &remaining}}}
+	out := Build([]quotamonitor.AccountQuota{acc}, false)
+	if len(out) != 6 {
+		t.Fatalf("summaries=%+v", out)
+	}
+	m := out[5]
+	if m.Provider != "mistral" || m.Label != "Mistral Vibe" || m.RemainingPercent == nil || *m.RemainingPercent != 40 || len(m.Limits) != 1 || m.Limits[0].Name != "monthly" {
+		t.Fatalf("mistral summary %+v", m)
+	}
+}
