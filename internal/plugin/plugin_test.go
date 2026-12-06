@@ -602,6 +602,10 @@ assert(ctx.getAvailabilityState(warningAccount).key === 'warning', 'warning key'
 assert(ctx.getAvailabilityState(warningAccount).label === '소진 임박', 'warning label');
 assert(ctx.getAvailabilityState(limitedAccount).key === 'limited', 'limited key');
 assert(ctx.getAvailabilityState(disabledAccount).key === 'disabled', 'disabled key');
+const statusOnlyDisabled = { provider: 'codex', operational: { status: ' Disabled ' } };
+const visible = ctx.visibleAccounts([activeAccount, disabledAccount, null, statusOnlyDisabled, warningAccount]);
+assert(visible.length === 3 && visible[0] === activeAccount && visible[1] === null && visible[2] === warningAccount, 'disabled accounts are dropped from cards');
+assert(ctx.visibleAccounts(undefined).length === 0 && ctx.visibleAccounts({}).length === 0, 'non-array accounts yield no cards');
 
 assert(html.indexOf('availabilityEl') === -1, 'redundant availability badge is not rendered');
 assert(html.includes("card.setAttribute('aria-label', String(acc.account || acc.alias || t('card.account')) + ' · ' + availability.label +"), 'state remains accessible without relying on color');
