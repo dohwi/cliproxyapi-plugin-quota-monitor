@@ -3506,6 +3506,41 @@ func AntigravitySupportsClaude(a AccountQuota) bool {
 	return true
 }
 
+// AntigravityCardShowsClaude decides whether the dashboard card draws a
+// Claude section. It follows AntigravitySupportsClaude, but while the model
+// registry is not loaded yet (e.g. right after a host restart) measured
+// windows that carry only Gemini buckets mean Gemini-only: AI Pro Trial
+// quota responses have no Claude group, so the card would otherwise flash an
+// empty "not provided" Claude section until the models arrive. Paid accounts
+// report a Claude group (even when exhausted), and with no measured window
+// yet Claude stays assumed. Fleet availability and overview keep using
+// AntigravitySupportsClaude.
+func AntigravityCardShowsClaude(a AccountQuota) bool {
+	if !AntigravitySupportsClaude(a) {
+		return false
+	}
+	if len(NormalizeModelList(a.Models)) > 0 {
+		return true
+	}
+	measured := false
+	for _, w := range a.Windows {
+		if !WindowHasMeasurement(w) {
+			continue
+		}
+		measured = true
+		// Claude buckets and generic (family-less) windows both count as
+		// Claude evidence; the dashboard maps generic windows to Claude too.
+		if !isAntigravityGeminiWindow(w) {
+			return true
+		}
+	}
+	return !measured
+}
+
+func isAntigravityGeminiWindow(w QuotaWindow) bool {
+	return strings.Contains(strings.ToLower(w.Name+" "+w.LimitName), "gemini") && !IsAntigravityClaudeWindow(w)
+}
+
 // IsAntigravityClaudeWindow reports whether a quota window belongs to the
 // Antigravity third-party Claude bucket (matching legacy upstream "Claude and
 // GPT models" bucket names as well).
