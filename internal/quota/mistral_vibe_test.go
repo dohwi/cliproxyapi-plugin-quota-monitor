@@ -135,3 +135,42 @@ func TestParseMistralBudgetAmounts(t *testing.T) {
 		t.Fatal("currency allowlist")
 	}
 }
+
+// The host fills alias/account of a Mistral API-key auth with the key itself.
+// It must never become the card name; the account e-mail is used instead.
+func TestMistralVibeAccountNeverUsesKey(t *testing.T) {
+	cases := []struct{ entry, want string }{
+		{`"alias":"mKEYVALUEN","account":"mKEYVALUEN","email":"user@school.edu","label":"Mistral Vibe (EDU · user@school.edu)"`, "user@school.edu"},
+		{`"alias":"mKEYVALUEN","account":"mKEYVALUEN","label":"Mistral Vibe (EDU · user@school.edu)"`, "user@school.edu"},
+		{`"account":"mKEYVALUEN","label":"Mistral Vibe (EDU · 1c33aba6)"`, "Vibe 1c33aba6"},
+		{`"alias":"mKEYVALUEN","label":"Mistral Vibe"`, "Vibe"},
+		{`"email":"not-an-email","label":"Mistral Vibe (EDU · 1c33aba6)"`, "Vibe 1c33aba6"},
+	}
+	for _, tc := range cases {
+		data := `{"files":[{"auth_index":"1","name":"mistral-vibe-x.json","provider":"mistral-vibe","type":"mistral-vibe",` + tc.entry + `,"status":"active"}]}`
+		accs, err := NewAdapter().ParseAuthFilesJSON([]byte(data))
+		if err != nil || len(accs) != 1 {
+			t.Fatalf("%s: accounts=%+v err=%v", tc.entry, accs, err)
+		}
+		if accs[0].Account != tc.want {
+			t.Fatalf("%s: account=%q want %q", tc.entry, accs[0].Account, tc.want)
+		}
+	}
+	// Non-Mistral providers keep alias precedence.
+	data := `{"files":[{"auth_index":"2","name":"c.json","provider":"claude","type":"claude","alias":"work","email":"a@b.com","status":"active"}]}`
+	accs, _ := NewAdapter().ParseAuthFilesJSON([]byte(data))
+	if len(accs) != 1 || accs[0].Account != "work" {
+		t.Fatalf("claude alias precedence broken: %+v", accs)
+	}
+	for in, want := range map[string]string{
+		"Mistral Vibe (EDU · u@x.com)":  "u@x.com",
+		"Mistral Vibe (u@x.com)":        "u@x.com",
+		"Mistral Vibe (EDU · 1c33aba6)": "",
+		"Mistral Vibe":                  "",
+		"Mistral Vibe (EDU · @x)":       "",
+	} {
+		if got := MistralVibeEmailFromLabel(in); got != want {
+			t.Fatalf("email from %q = %q, want %q", in, got, want)
+		}
+	}
+}

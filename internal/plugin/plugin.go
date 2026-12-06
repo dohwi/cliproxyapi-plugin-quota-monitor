@@ -29,7 +29,7 @@ import (
 
 const (
 	pluginName                = "quota-monitor"
-	pluginVersion             = "0.10.5"
+	pluginVersion             = "0.10.6"
 	pluginAuthor              = "dohwi"
 	pluginRepo                = "https://github.com/dohwi/cliproxyapi-plugin-quota-monitor"
 	pluginSchemaVersion       = 6
@@ -1099,8 +1099,8 @@ func accountUnitKey(a quotamonitor.AccountQuota) string {
 	return p
 }
 
-// safeAccountLabel masks e-mail style identities. Mistral Vibe accounts carry
-// only the allowlisted "Vibe <8 hex>" label built by the adapter.
+// safeAccountLabel masks e-mail style identities. A Mistral Vibe account
+// without an e-mail keeps the allowlisted "Vibe <8 hex>" label unmasked.
 func safeAccountLabel(a quotamonitor.AccountQuota) string {
 	if strings.EqualFold(strings.TrimSpace(a.Provider), quotamonitor.MistralVibeProvider) &&
 		quotamonitor.MistralVibeAccountLabel("("+strings.TrimPrefix(a.Account, "Vibe ")+")") == a.Account {

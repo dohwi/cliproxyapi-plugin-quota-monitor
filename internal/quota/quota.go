@@ -689,6 +689,23 @@ func MistralVibeAccountLabel(label string) string {
 	return "Vibe " + last
 }
 
+// MistralVibeEmailFromLabel returns the e-mail part of a mistral-bridge label
+// "Mistral Vibe (<PLAN> · user@x.com)", or "" when the label carries none.
+func MistralVibeEmailFromLabel(label string) string {
+	open := strings.Index(label, "(")
+	if open < 0 {
+		return ""
+	}
+	inner := strings.TrimSuffix(strings.TrimSpace(label[open+1:]), ")")
+	for _, part := range strings.Split(inner, "·") {
+		part = strings.TrimSpace(part)
+		if at := strings.Index(part, "@"); at > 0 && at < len(part)-1 && !strings.ContainsAny(part, " \t()") {
+			return part
+		}
+	}
+	return ""
+}
+
 func firstNonEmptyString(values ...string) string {
 	for _, v := range values {
 		if v != "" {
@@ -1006,19 +1023,29 @@ func (a *Adapter) processEntry(entry rawAuthEntry, now time.Time) AccountQuota {
 	// Account alias extraction (never touch token/secret). Some upstream
 	// variants make account an object carrying plan metadata; only a literal
 	// string is eligible as the public display label.
-	account := strings.TrimSpace(entry.Alias)
-	if account == "" {
-		if value, ok := entry.Account.(string); ok {
-			account = strings.TrimSpace(value)
-		}
-	}
-	if account == "" {
+	account := ""
+	if strings.EqualFold(provider, MistralVibeProvider) {
+		// The host fills alias/account of an API-key auth with the key itself,
+		// so they are never a display label here. Use the account e-mail
+		// (entry or "Mistral Vibe (EDU · user@x.com)" label), else the short
+		// workspace hash label.
 		account = strings.TrimSpace(entry.Email)
-	}
-	// Mistral Vibe logins carry no e-mail; the host label ("Mistral Vibe
-	// (EDU · 1c33aba6)") holds only the plan and a short key hash.
-	if account == "" && strings.EqualFold(provider, MistralVibeProvider) {
-		account = MistralVibeAccountLabel(entry.Label)
+		if !strings.Contains(account, "@") {
+			account = MistralVibeEmailFromLabel(entry.Label)
+		}
+		if account == "" {
+			account = MistralVibeAccountLabel(entry.Label)
+		}
+	} else {
+		account = strings.TrimSpace(entry.Alias)
+		if account == "" {
+			if value, ok := entry.Account.(string); ok {
+				account = strings.TrimSpace(value)
+			}
+		}
+		if account == "" {
+			account = strings.TrimSpace(entry.Email)
+		}
 	}
 	// Name is the raw auth-file join key and must never be promoted into the
 	// public DTO. ID is likewise an internal matching key, not a display label.
