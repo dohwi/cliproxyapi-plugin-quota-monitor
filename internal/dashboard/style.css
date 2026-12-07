@@ -160,6 +160,7 @@
   .fleet-chip-rows { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-height: 36px; }
   .fleet-metric { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .fleet-metric-key { font-size: 11px; line-height: 16px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+  .fleet-metric-amount { font-size: 11px; line-height: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-variant-numeric: tabular-nums; }
   .fleet-metric .fleet-chip-value { margin-left: auto; }
   .fleet-family-row { display: grid; grid-template-columns: minmax(0, 1fr) 78px 72px; align-items: baseline; gap: 10px; }
   .fleet-family-row.is-single { grid-template-columns: minmax(0, 1fr) auto; }

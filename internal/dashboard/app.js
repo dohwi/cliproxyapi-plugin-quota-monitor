@@ -2397,15 +2397,33 @@ function fleetExtraRows(providerKey, accounts) {
     var apiText = unlimited ? t('credit.unlimited') : balTotal !== null ? t('credit.balance', { n: formatNum(balTotal) }) : anyCredits ? t('credit.available') : null;
     if (apiText) rows.push({ label: t('credit.api'), text: apiText, muted: !unlimited && balTotal === 0 });
   } else if (providerKey === 'mistral') {
-    var sum = 0, count = 0;
+    // Pool the money budgets: total used over total allowance, so the chip reads like one big account.
+    var pools = { monthly: null, api: null };
     list.forEach(function(acc) {
       (Array.isArray(acc.windows) ? acc.windows : []).forEach(function(w) {
-        if (!isMistralAPIWindow(w)) return;
+        var kind = isMistralAPIWindow(w) ? 'api' : (String(w && w.name || '').toLowerCase() === 'monthly' || Number(w && w.window_minutes) === 43200) ? 'monthly' : null;
+        if (!kind) return;
+        var used = parseFiniteNumber(w.budget_used), total = parseFiniteNumber(w.budget_total);
+        var cur = /^[A-Z]{3}$/.test(String(w.currency || '')) ? w.currency : 'USD';
+        var pool = pools[kind] || (pools[kind] = { used: 0, total: 0, currency: cur, pct: [], money: true });
+        if (used !== null && total !== null && total > 0 && cur === pool.currency) { pool.used += used; pool.total += total; }
+        else pool.money = false;
         var rem = quotaNumber(w);
-        if (rem !== null) { sum += rem; count++; }
+        if (rem !== null) pool.pct.push(rem);
       });
     });
-    if (count) rows.push({ label: t('q.apiMonthly'), value: sum / count });
+    [['monthly', t('fleet.monthly')], ['api', t('q.apiMonthly')]].forEach(function(entry) {
+      var pool = pools[entry[0]];
+      if (!pool) return;
+      var row = { label: entry[1], kind: entry[0] };
+      if (pool.money && pool.total > 0) {
+        row.value = Math.max(0, Math.min(100, (pool.total - pool.used) / pool.total * 100));
+        row.amount = formatBudgetAmount({ budget_used: pool.used, budget_total: pool.total, currency: pool.currency }).replace(/^ · /, '');
+      } else if (pool.pct.length) {
+        row.value = pool.pct.reduce(function(a, b) { return a + b; }, 0) / pool.pct.length;
+      } else return;
+      rows.push(row);
+    });
   }
   return rows;
 }
@@ -2504,10 +2522,11 @@ function renderFleetAvailability(entries) {
     });
   }
   if (el.classList && typeof el.classList.toggle === 'function') el.classList.toggle('is-grid', chips.length > 4);
-  var renderMetricRow = function(label, val) {
+  var renderMetricRow = function(label, val, amount) {
     var tone = remainingTone(val);
     return '<div class="fleet-metric">' +
       (label ? '<span class="fleet-metric-key">' + esc(label) + '</span>' : '') +
+      (amount ? '<span class="fleet-metric-amount">' + esc(amount) + '</span>' : '') +
       '<span class="fleet-chip-value" style="color:' + tone + '">' + esc(fmtFleetPercent(val)) + '</span></div>';
   };
   var html = '';
@@ -2535,16 +2554,19 @@ function renderFleetAvailability(entries) {
       body = '<div class="fleet-chip-rows fleet-chip-matrix">' + rows + '</div>';
     } else {
       var mRows = '';
-      if (c.shortVal !== null || c.weeklyVal !== null) {
+      var extras = fleetExtraRows(getProviderKey(c.provider), lastFleetAccounts);
+      var hasMonthlyExtra = extras.some(function(ex) { return ex.kind === 'monthly'; });
+      if (hasMonthlyExtra) {
+        // Mistral: the pooled monthly row below replaces the plain percentage.
+      } else if (c.shortVal !== null || c.weeklyVal !== null) {
         if (c.shortVal !== null) mRows += renderMetricRow(t('fleet.short'), c.shortVal);
         if (c.weeklyVal !== null) mRows += renderMetricRow(t('fleet.weekly'), c.weeklyVal);
       } else {
         mRows += renderMetricRow(getProviderKey(c.provider) === 'mistral' ? t('fleet.monthly') : '', c.rem);
       }
-      var extras = fleetExtraRows(getProviderKey(c.provider), lastFleetAccounts);
       for (var x = 0; x < extras.length; x++) {
         var ex = extras[x];
-        if (ex.value !== undefined) { mRows += renderMetricRow(ex.label, ex.value); continue; }
+        if (ex.value !== undefined) { mRows += renderMetricRow(ex.label, ex.value, ex.amount); continue; }
         mRows += '<div class="fleet-metric"><span class="fleet-metric-key">' + esc(ex.label) + '</span>' +
           '<span class="fleet-chip-value' + (ex.muted ? ' is-muted' : '') + '">' + esc(ex.text) + '</span></div>';
       }
