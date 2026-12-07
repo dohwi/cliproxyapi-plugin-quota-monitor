@@ -710,6 +710,17 @@ assert(ctx.formatRelativeReset({}) === '초기화 미확인', 'missing reset dat
 assert(ctx.formatRelativeReset({ used_percent: 0 }) === '사용 전 · 첫 사용 시 시작', 'an untouched window without reset time says it starts on first use');
 assert(ctx.formatRelativeReset({ used_percent: 40 }) === '초기화 미확인', 'a used window without reset time stays unconfirmed');
 assert(ctx.formatRelativeReset({ limit_reached: true }) === '초기화 미확인', 'an exhausted window without reset time stays unconfirmed');
+const fleetAccts = [
+  { provider: 'codex', reset_credits: { available_count: 1 }, api_credits: { balance: 0, has_credits: false } },
+  { provider: 'codex', reset_credits: { available_count: 2 } },
+  { provider: 'mistral-vibe', windows: [{ name: 'monthly', used_percent: 0 }, { name: 'api-monthly', used_percent: 0.3 }] },
+  { provider: 'claude', windows: [] }
+];
+const codexExtra = ctx.fleetExtraRows('codex', fleetAccts);
+assert(codexExtra.length === 2 && codexExtra[0].text === '3장' && codexExtra[1].text === '잔액 0' && codexExtra[1].muted === true, 'codex summary sums reset credits and shows API balance: ' + JSON.stringify(codexExtra));
+const mistralExtra = ctx.fleetExtraRows('mistral', fleetAccts);
+assert(mistralExtra.length === 1 && mistralExtra[0].label === 'API 월간 예산' && Math.abs(mistralExtra[0].value - 99.7) < 1e-9, 'mistral summary shows the API budget: ' + JSON.stringify(mistralExtra));
+assert(ctx.fleetExtraRows('claude', fleetAccts).length === 0 && ctx.fleetExtraRows('codex', undefined).length === 0 && ctx.fleetExtraRows('mistral', [null, {}]).length === 0, 'no extras without data');
 
 console.log('OK_RESET_AT_PRIORITY');
 `

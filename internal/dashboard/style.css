@@ -505,6 +505,7 @@
   .credit-row-label, .credit-reset-primary strong, .credit-api-summary strong { font-size: 12px; font-weight: 600; color: var(--text); }
   .credit-row-value { flex: 0 0 auto; font-size: 13px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; line-height: 16px; text-align: right; margin-left: auto; }
   .credit-row-value.is-muted { font-size: 12px; font-weight: 500; color: var(--muted); }
+  .fleet-chip-value.is-muted { color: var(--muted); font-weight: 500; }
   .credit-reset-expiry { display: block; width: 100%; padding: 0; color: var(--muted); font-size: 11px; line-height: 15px; }
   .credit-reset-expiry-tree { display: none; }
   .credit-reset-expiry-text::before { content: ''; }
