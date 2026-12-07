@@ -698,6 +698,7 @@ var I18N = {
 };
 var currentLang = resolveLang(readLangPref());
 var lastFleetEntries = null;
+var lastFleetAccounts = [];
 
 function t(key, params) {
   var table = I18N[currentLang] || I18N.en;
@@ -2184,7 +2185,7 @@ function loadDashboard(isInitial) {
         return;
       }
 
-      if (Array.isArray(data.availability)) { lastFleetEntries = data.availability; renderFleetAvailability(data.availability); }
+      if (Array.isArray(data.availability)) { lastFleetEntries = data.availability; lastFleetAccounts = incomingAccounts; renderFleetAvailability(data.availability); }
 
       if (data.collection_in_progress === true) {
         var savedRenderState = captureRenderState();
@@ -2375,6 +2376,40 @@ function extractAgyPoolTag(label) {
   var m = /^AGY\s*\((.+)\)\s*·/.exec(String(label || ''));
   return (m && m[1]) ? m[1].trim() : '';
 }
+// Extra summary rows a provider carries beyond its windows: Codex reset and API credits,
+// the Mistral workspace API budget. Built from the same (enabled) accounts as the cards.
+function fleetExtraRows(providerKey, accounts) {
+  var list = (Array.isArray(accounts) ? accounts : []).filter(function(acc) { return acc && getProviderKey(acc.provider) === providerKey; });
+  var rows = [];
+  if (providerKey === 'codex') {
+    var resetTotal = null, balTotal = null, unlimited = false, anyCredits = false;
+    list.forEach(function(acc) {
+      var n = acc.reset_credits ? parseFiniteNumber(acc.reset_credits.available_count) : null;
+      if (n !== null && n >= 0) resetTotal = (resetTotal || 0) + n;
+      var api = acc.api_credits;
+      if (!api) return;
+      if (api.unlimited === true) unlimited = true;
+      var b = parseFiniteNumber(api.balance);
+      if (b !== null) balTotal = (balTotal || 0) + b;
+      if (api.has_credits === true) anyCredits = true;
+    });
+    if (resetTotal !== null) rows.push({ label: t('credit.resetLabel'), text: t('credit.resetCount', { n: formatNum(resetTotal) }), muted: resetTotal === 0 });
+    var apiText = unlimited ? t('credit.unlimited') : balTotal !== null ? t('credit.balance', { n: formatNum(balTotal) }) : anyCredits ? t('credit.available') : null;
+    if (apiText) rows.push({ label: t('credit.api'), text: apiText, muted: !unlimited && balTotal === 0 });
+  } else if (providerKey === 'mistral') {
+    var sum = 0, count = 0;
+    list.forEach(function(acc) {
+      (Array.isArray(acc.windows) ? acc.windows : []).forEach(function(w) {
+        if (!isMistralAPIWindow(w)) return;
+        var rem = quotaNumber(w);
+        if (rem !== null) { sum += rem; count++; }
+      });
+    });
+    if (count) rows.push({ label: t('q.apiMonthly'), value: sum / count });
+  }
+  return rows;
+}
+
 function renderFleetAvailability(entries) {
   var el = document.getElementById('fleetAvailability');
   if (!el) return;
@@ -2505,6 +2540,13 @@ function renderFleetAvailability(entries) {
         if (c.weeklyVal !== null) mRows += renderMetricRow(t('fleet.weekly'), c.weeklyVal);
       } else {
         mRows += renderMetricRow(getProviderKey(c.provider) === 'mistral' ? t('fleet.monthly') : '', c.rem);
+      }
+      var extras = fleetExtraRows(getProviderKey(c.provider), lastFleetAccounts);
+      for (var x = 0; x < extras.length; x++) {
+        var ex = extras[x];
+        if (ex.value !== undefined) { mRows += renderMetricRow(ex.label, ex.value); continue; }
+        mRows += '<div class="fleet-metric"><span class="fleet-metric-key">' + esc(ex.label) + '</span>' +
+          '<span class="fleet-chip-value' + (ex.muted ? ' is-muted' : '') + '">' + esc(ex.text) + '</span></div>';
       }
       body = '<div class="fleet-chip-rows">' + mRows + '</div>';
     }
