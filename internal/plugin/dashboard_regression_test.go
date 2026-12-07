@@ -718,8 +718,15 @@ const fleetAccts = [
 ];
 const codexExtra = ctx.fleetExtraRows('codex', fleetAccts);
 assert(codexExtra.length === 2 && codexExtra[0].text === '3장' && codexExtra[1].text === '잔액 0' && codexExtra[1].muted === true, 'codex summary sums reset credits and shows API balance: ' + JSON.stringify(codexExtra));
-const mistralExtra = ctx.fleetExtraRows('mistral', fleetAccts);
-assert(mistralExtra.length === 1 && mistralExtra[0].label === 'API 월간 예산' && Math.abs(mistralExtra[0].value - 99.7) < 1e-9, 'mistral summary shows the API budget: ' + JSON.stringify(mistralExtra));
+const mistralAccts = [
+  { provider: 'mistral-vibe', windows: [{ name: 'monthly', window_minutes: 43200, used_percent: 0, budget_used: 0, budget_total: 150, currency: 'USD' }, { name: 'api-monthly', used_percent: 0.3, budget_used: 0.05, budget_total: 15, currency: 'USD' }] },
+  { provider: 'mistral-vibe', windows: [{ name: 'monthly', window_minutes: 43200, used_percent: 50, budget_used: 75, budget_total: 150, currency: 'USD' }] }
+];
+const mistralExtra = ctx.fleetExtraRows('mistral', mistralAccts);
+assert(mistralExtra.length === 2 && mistralExtra[0].kind === 'monthly' && mistralExtra[0].value === 75 && mistralExtra[0].amount === 'US$75 / US$300', 'mistral monthly pools used over total allowance: ' + JSON.stringify(mistralExtra));
+assert(mistralExtra[1].kind === 'api' && mistralExtra[1].label === 'API 월간 예산' && mistralExtra[1].amount === 'US$0.05 / US$15' && Math.abs(mistralExtra[1].value - (14.95 / 15 * 100)) < 1e-9, 'mistral api budget pools too: ' + JSON.stringify(mistralExtra[1]));
+const noMoney = ctx.fleetExtraRows('mistral', [{ provider: 'mistral', windows: [{ name: 'monthly', used_percent: 20 }, { name: 'monthly', used_percent: 40 }] }]);
+assert(noMoney.length === 1 && noMoney[0].value === 70 && !noMoney[0].amount, 'without amounts the percentage is averaged: ' + JSON.stringify(noMoney));
 assert(ctx.fleetExtraRows('claude', fleetAccts).length === 0 && ctx.fleetExtraRows('codex', undefined).length === 0 && ctx.fleetExtraRows('mistral', [null, {}]).length === 0, 'no extras without data');
 
 console.log('OK_RESET_AT_PRIORITY');
