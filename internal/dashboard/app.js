@@ -270,6 +270,7 @@ var I18N = {
     'unit.m': '{n}분',
     'unit.s': '{n}초',
     'reset.unknown': '초기화 미확인',
+    'reset.unused': '사용 전 · 첫 사용 시 시작',
     'reset.reached': '초기화 시각 도달 · 갱신 대기',
     'reset.in': '{t} 후 초기화',
     'rel.now': '방금',
@@ -439,6 +440,7 @@ var I18N = {
     'unit.m': '{n}m',
     'unit.s': '{n}s',
     'reset.unknown': 'Reset unknown',
+    'reset.unused': 'Unused · starts on first use',
     'reset.reached': 'Reset time reached \u00b7 awaiting update',
     'reset.in': 'Resets in {t}',
     'rel.now': 'Just now',
@@ -609,6 +611,7 @@ var I18N = {
     'unit.m': '{n}分钟',
     'unit.s': '{n}秒',
     'reset.unknown': '重置时间未知',
+    'reset.unused': '未使用 · 首次使用时开始',
     'reset.reached': '已到重置时间 \u00b7 等待更新',
     'reset.in': '{t}后重置',
     'rel.now': '刚刚',
@@ -1612,7 +1615,13 @@ function formatResetCountdownSeconds(sec) {
 
 function formatRelativeReset(w) {
   if (!w) return t('reset.unknown');
-  return formatResetCountdownSeconds(resetSeconds(w));
+  var sec = resetSeconds(w);
+  // An untouched window (100% left) has no reset time yet: its clock starts on the first request.
+  if (sec === null) {
+    var rem = quotaNumber(w);
+    if (rem !== null && rem >= 100) return t('reset.unused');
+  }
+  return formatResetCountdownSeconds(sec);
 }
 
 function formatResetExpiryKo(ts) {
