@@ -707,6 +707,9 @@ assert(ctx.formatRelativeReset(boundaryWin) === '초기화 시각 도달 · 갱�
 assert(ctx.formatRelativeReset({ reset_after_seconds: 0 }) === '초기화 시각 도달 · 갱신 대기', 'zero relative reset explicitly waits for refresh');
 assert(ctx.formatRelativeReset({ reset_after_seconds: -1 }) === '초기화 시각 도달 · 갱신 대기', 'negative relative reset explicitly waits for refresh');
 assert(ctx.formatRelativeReset({}) === '초기화 미확인', 'missing reset data remains unconfirmed');
+assert(ctx.formatRelativeReset({ used_percent: 0 }) === '사용 전 · 첫 사용 시 시작', 'an untouched window without reset time says it starts on first use');
+assert(ctx.formatRelativeReset({ used_percent: 40 }) === '초기화 미확인', 'a used window without reset time stays unconfirmed');
+assert(ctx.formatRelativeReset({ limit_reached: true }) === '초기화 미확인', 'an exhausted window without reset time stays unconfirmed');
 
 console.log('OK_RESET_AT_PRIORITY');
 `
