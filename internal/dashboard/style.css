@@ -236,7 +236,7 @@
   .quota-lock-time { margin-top: 3px; font-size: 14px; line-height: 20px; font-weight: 700; color: var(--reset-primary); font-variant-numeric: tabular-nums; }
   .quota-lock-time.quota-reset-primary, .ag-family-lock-time.quota-reset-primary, .quota-reset-primary { color: var(--reset-primary); }
   .quota-lock-time.quota-reset-weekly, .ag-family-lock-time.quota-reset-weekly, .quota-reset-weekly { color: var(--reset-weekly); }
-  .quota-lock-note { margin-top: 3px; font-size: 12px; color: var(--muted); }
+  .quota-lock-note { font-size: 12px; line-height: 16px; color: var(--muted); }
   .quota-lock-weekly { width: min(100%, 240px); margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--divider); color: var(--muted); text-align: center; }
   .quota-lock-weekly-summary { display: inline; font-size: 12px; font-weight: 700; line-height: 16px; overflow-wrap: anywhere; }
   .quota-lock-weekly strong { font-size: 13px; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -435,7 +435,6 @@
   .quota-lock-state { min-height: 0; gap: 2px; padding: 0 0 6px; }
   .quota-lock-icon { width: 14px; height: 14px; color: var(--muted); }
   .quota-lock-time { margin-top: 0; font-size: 16px; line-height: 24px; }
-  .quota-lock-note { display: none; }
   .quota-lock-weekly { width: auto; margin-top: 2px; padding-top: 0; border-top: 0; color: var(--muted); }
   .quota-lock-weekly-summary { font-size: 12px; font-weight: 500; color: var(--muted); }
   .quota-lock-weekly strong { font-size: 12px; font-weight: 700; color: var(--text); }
@@ -638,6 +637,15 @@
   .account-card .ag-family-stack > .ag-family-section:first-child,
   .account-card .ag-family-section.is-locked:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
   .account-card .quota-group { border-top: 0; }
+
+  /* Keep the lock neutral without desaturating the independent quota rows. */
+  .account-card[data-locked="true"] > .card-quota:has(> .quota-scoped) { filter: none; }
+  .card-quota:has(> .quota-scoped) .quota-lock-state { align-items: flex-start; text-align: left; }
+  .card-quota:has(> .quota-scoped) .quota-lock-time { font-size: 16px; line-height: 20px; }
+  .card-quota:has(> .quota-scoped) .quota-lock-weekly { text-align: left; }
+  .quota-scoped { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--divider); }
+  .quota-value-bar { grid-column: 1 / -1; grid-row: 3; display: block; height: 4px; margin-top: 3px; border-radius: 2px; overflow: hidden; background: var(--divider); }
+  .quota-value-bar > span { display: block; height: 100%; border-radius: inherit; }
 
   /* Gemini-only Antigravity cards (claude_supported=false): centre the single section evenly
      between the header divider and card bottom, matching GPT/Claude single-body cards. */

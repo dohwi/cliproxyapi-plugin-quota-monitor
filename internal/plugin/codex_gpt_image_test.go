@@ -914,7 +914,7 @@ assert(ctx.renderQuotaLock(acc, ctx.getAvailabilityState(acc)) === '', 'no lock 
 const groups = ctx.groupQuotaWindows(acc.windows, 'codex');
 assert(groups.length === 1 && groups[0].key === 'limits', 'all windows belong in limits group: ' + JSON.stringify(groups));
 const htmlOut = ctx.renderQuotaGroups(acc.windows, 'codex', { key: 'active' }, acc);
-assert(htmlOut.includes('GPT Image · 일간 제한'), 'Korean GPT Image daily label missing');
+assert(htmlOut.includes('GPT Image · 일간</span>'), 'Korean GPT Image daily label missing');
 assert(htmlOut.includes('GPT-5.3-Codex-Spark · 5시간 제한'), 'Spark label missing: ' + htmlOut);
 assert(htmlOut.includes('Code Review · 주간 제한'), 'Code Review label missing: ' + htmlOut);
 assert(!htmlOut.includes('미확인'), 'must not render unknown group: ' + htmlOut);
@@ -968,7 +968,7 @@ assert(ctx.renderQuotaLock(lockedCodex, lockedAvail) !== '', 'locked 5h must ren
 const scopedBelowLock = lockedCodex.windows.filter(w => !ctx.isCodexAccountWindow(w));
 assert(scopedBelowLock.length === 1 && scopedBelowLock[0].name === 'imagegen-primary', 'scoped GPT Image window retained under lock');
 const lockedScopedHtml = ctx.renderQuotaGroups(scopedBelowLock, 'codex', ctx.getCanonicalStatus(lockedCodex));
-assert(lockedScopedHtml.includes('GPT Image · 일간 제한') && lockedScopedHtml.includes('80%'), 'GPT Image row missing under lock: ' + lockedScopedHtml);
+assert(lockedScopedHtml.includes('GPT Image · 일간</span>') && lockedScopedHtml.includes('80%'), 'GPT Image row missing under lock: ' + lockedScopedHtml);
 
 // 7. Snapshot reset-acceleration loop ignores exhausted GPT Image reset.
 const pollWithImgReset = ctx.computeAdaptivePollMs(null, [{

@@ -305,7 +305,7 @@ var I18N = {
     'grp.default': '쿼터 그룹',
     'q.weekly': '주간 제한',
     'q.fiveHour': '5시간 제한',
-    'q.daily': '일간 제한',
+    'q.daily': '일간',
     'q.monthly': '월간 제한',
     'q.apiMonthly': 'API 월간 예산',
     'grp.mistral': 'Vibe 월간 한도',
@@ -461,7 +461,7 @@ var I18N = {
     'grp.default': 'Quota group',
     'q.weekly': 'Weekly limit',
     'q.fiveHour': '5-hour limit',
-    'q.daily': 'Daily limit',
+    'q.daily': 'Daily',
     'q.monthly': 'Monthly limit',
     'q.apiMonthly': 'API monthly budget',
     'grp.mistral': 'Vibe monthly allowance',
@@ -2475,7 +2475,7 @@ function renderQuotaLock(acc, availability) {
     if (lockGroups.length && lockGroups[0].windows.length) title = quotaKindLabel(lockGroups[0].windows[0].kind);
   }
   var countdown = formatResetCountdownSeconds(info.seconds);
-  var ariaParts = [t('q.lockedAria', { title: title }), countdown];
+  var ariaParts = [t('q.lockedAria', { title: title }), countdown, t('q.lockNote')];
   var weeklyExtra = '';
   {
     // The other window's remaining quota is shown under either lock type so both lock cards carry the same information.
@@ -2636,7 +2636,8 @@ function renderQuotaPercentages(group, provider, accountStatus) {
     html += '<div class="quota-value-row'+(locked?' is-locked':'')+'" data-kind="'+esc(item.kind)+'">'+
       '<span class="quota-value-label">'+esc(label)+'</span>'+
       '<span class="quota-value-number" data-window-name="'+esc(String(item.window.name||item.window.kind||''))+'" data-window-role="value" style="color:'+st.color+';" aria-label="'+esc(t('q.leftAria', { label: label, v: unknown?t('st.unknown'):fmtPct(st.remaining) }))+'">'+esc(unknown?'—':(locked?t('q.locked'):fmtPct(st.remaining)))+'</span>'+
-      '<span class="quota-value-reset" data-window-name="'+esc(String(item.window.name||item.window.kind||''))+'" data-window-role="reset">'+esc(formatRelativeReset(item.window)+formatBudgetAmount(item.window))+'</span></div>';
+      '<span class="quota-value-reset" data-window-name="'+esc(String(item.window.name||item.window.kind||''))+'" data-window-role="reset">'+esc(formatRelativeReset(item.window)+formatBudgetAmount(item.window))+'</span>'+
+      '<span class="quota-value-bar" aria-hidden="true">'+(unknown?'':'<span style="width:'+st.remaining+'%;background:'+st.color+'"></span>')+'</span></div>';
   });
   return html+'</div></section>';
 }
@@ -2858,20 +2859,14 @@ function renderAccounts(accounts) {
       quotaBody.appendChild(lockEl);
       // Keep model-specific Claude weekly quotas and feature-scoped Codex quotas
       // (e.g. GPT Image) visible even while the account-wide window is locked.
-      if (pKey === 'claude') {
-        var modelWindows = windows.filter(function(w) { return /^weekly-/.test(String(w.name || '').toLowerCase()); });
-        if (modelWindows.length) {
-          var modelQuotaEl = document.createElement('div');
-          modelQuotaEl.innerHTML = renderQuotaGroups(modelWindows, acc.provider, canon);
-          quotaBody.appendChild(modelQuotaEl);
-        }
-      } else if (pKey === 'codex') {
-        var scopedWindows = windows.filter(function(w) { return !isCodexAccountWindow(w); });
-        if (scopedWindows.length) {
-          var scopedQuotaEl = document.createElement('div');
-          scopedQuotaEl.innerHTML = renderQuotaGroups(scopedWindows, acc.provider, canon);
-          quotaBody.appendChild(scopedQuotaEl);
-        }
+      var scopedWindows = windows.filter(function(w) {
+        return pKey === 'codex' ? !isCodexAccountWindow(w) : /^weekly-/.test(claudeWindowKind(w) || '');
+      });
+      if (scopedWindows.length) {
+        var scopedQuotaEl = document.createElement('div');
+        scopedQuotaEl.className = 'quota-scoped';
+        scopedQuotaEl.innerHTML = renderQuotaGroups(scopedWindows, acc.provider, canon);
+        quotaBody.appendChild(scopedQuotaEl);
       }
     } else if (windows.length > 0 && (canon.key !== 'error' || hasMeasuredWindow)) {
       var quotaEl = document.createElement('div');
