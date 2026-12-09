@@ -710,24 +710,10 @@ assert(ctx.formatRelativeReset({}) === '초기화 미확인', 'missing reset dat
 assert(ctx.formatRelativeReset({ used_percent: 0 }) === '사용 전 · 첫 사용 시 시작', 'an untouched window without reset time says it starts on first use');
 assert(ctx.formatRelativeReset({ used_percent: 40 }) === '초기화 미확인', 'a used window without reset time stays unconfirmed');
 assert(ctx.formatRelativeReset({ limit_reached: true }) === '초기화 미확인', 'an exhausted window without reset time stays unconfirmed');
-const fleetAccts = [
-  { provider: 'codex', reset_credits: { available_count: 1 }, api_credits: { balance: 0, has_credits: false } },
-  { provider: 'codex', reset_credits: { available_count: 2 } },
-  { provider: 'mistral-vibe', windows: [{ name: 'monthly', used_percent: 0 }, { name: 'api-monthly', used_percent: 0.3 }] },
-  { provider: 'claude', windows: [] }
-];
-const codexExtra = ctx.fleetExtraRows('codex', fleetAccts);
-assert(codexExtra.length === 2 && codexExtra[0].text === '3장' && codexExtra[1].text === '잔액 0' && codexExtra[1].muted === true, 'codex summary sums reset credits and shows API balance: ' + JSON.stringify(codexExtra));
-const mistralAccts = [
-  { provider: 'mistral-vibe', windows: [{ name: 'monthly', window_minutes: 43200, used_percent: 0, budget_used: 0, budget_total: 150, currency: 'USD' }, { name: 'api-monthly', used_percent: 0.3, budget_used: 0.05, budget_total: 15, currency: 'USD' }] },
-  { provider: 'mistral-vibe', windows: [{ name: 'monthly', window_minutes: 43200, used_percent: 50, budget_used: 75, budget_total: 150, currency: 'USD' }] }
-];
-const mistralExtra = ctx.fleetExtraRows('mistral', mistralAccts);
-assert(mistralExtra.length === 2 && mistralExtra[0].kind === 'monthly' && mistralExtra[0].value === 75 && mistralExtra[0].amount === 'US$75 / US$300', 'mistral monthly pools used over total allowance: ' + JSON.stringify(mistralExtra));
-assert(mistralExtra[1].kind === 'api' && mistralExtra[1].label === 'API 월간 예산' && mistralExtra[1].amount === 'US$0.05 / US$15' && Math.abs(mistralExtra[1].value - (14.95 / 15 * 100)) < 1e-9, 'mistral api budget pools too: ' + JSON.stringify(mistralExtra[1]));
-const noMoney = ctx.fleetExtraRows('mistral', [{ provider: 'mistral', windows: [{ name: 'monthly', used_percent: 20 }, { name: 'monthly', used_percent: 40 }] }]);
-assert(noMoney.length === 1 && noMoney[0].value === 70 && !noMoney[0].amount, 'without amounts the percentage is averaged: ' + JSON.stringify(noMoney));
-assert(ctx.fleetExtraRows('claude', fleetAccts).length === 0 && ctx.fleetExtraRows('codex', undefined).length === 0 && ctx.fleetExtraRows('mistral', [null, {}]).length === 0, 'no extras without data');
+// Mistral money budgets are shown per account card (the pooled fleet summary was removed).
+assert(ctx.formatBudgetAmount({ budget_used: 0.05, budget_total: 15, currency: 'USD' }) === ' · US$0.05 / US$15', 'card shows the account API budget amount: ' + ctx.formatBudgetAmount({ budget_used: 0.05, budget_total: 15, currency: 'USD' }));
+assert(ctx.formatBudgetAmount({ budget_used: 0, budget_total: 0 }) === '' && ctx.formatBudgetAmount({ used_percent: 20 }) === '' && ctx.formatBudgetAmount(null) === '', 'no amount without a positive total');
+assert(typeof ctx.fleetExtraRows === 'undefined' && typeof ctx.renderFleetAvailability === 'undefined', 'fleet summary helpers are gone');
 
 console.log('OK_RESET_AT_PRIORITY');
 `

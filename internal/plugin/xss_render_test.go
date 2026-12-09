@@ -72,11 +72,10 @@ const acc = (provider, extra) => Object.assign({
   ctx.mgmtKey = 'k'; ctx.keyVerified = true;
   const accounts = [acc('codex'), acc('claude'), acc('antigravity'), acc(X)];
   ctx.renderAccounts(accounts);
-  ctx.renderFleetAvailability([{ key: X, label: X, remaining_percent: 50, accounts: 1 }, { key: 'antigravity_gemini', label: X, remaining_percent: 10, accounts: 1 }]);
   // A failed snapshot with hostile reason text, then a payload error, then an unconfigured reason.
   ctx.cachedAccounts = accounts;
   ctx.loadDashboard(false);
-  respond({ ok: true, status: 200, json: async () => ({ configured: true, snapshot_complete: true, reason: X, accounts, health: { last_category: X, failures: 1 } }) });
+  respond({ ok: true, status: 200, json: async () => ({ configured: true, snapshot_complete: true, reason: X, accounts, availability: [{ key: X, label: X, remaining_percent: 50, accounts: 1 }], health: { last_category: X, failures: 1 } }) });
   await tick(); await tick();
   ctx.loadDashboard(false);
   respond({ ok: true, status: 200, json: async () => ({ configured: true, error: X, code: X }) });

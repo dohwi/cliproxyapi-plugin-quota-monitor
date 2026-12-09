@@ -14,14 +14,16 @@ func TestResourceSnapshotExposesAvailability(t *testing.T) {
 	}
 }
 
-func TestDashboardRendersFleetAvailabilityHeader(t *testing.T) {
+// The pooled availability strip was removed from the dashboard (remaining quota
+// is shown per account card only). The server still exposes `availability` for
+// other consumers (host tab bar, pipaya), covered above.
+func TestDashboardHasNoFleetAvailabilityStrip(t *testing.T) {
 	for _, token := range []string{
-		`id="fleetAvailability"`, "function renderFleetAvailability(entries)",
-		"renderFleetAvailability(data.availability);",
-		".fleet-chip-value",
+		"fleetAvailability", "renderFleetAvailability", "fleetExtraRows", "fleetLabel",
+		".fleet-chip", "'fleet.",
 	} {
-		if !strings.Contains(dashboard.HTML, token) {
-			t.Errorf("dashboard missing fleet availability contract %q", token)
+		if strings.Contains(dashboard.HTML, token) {
+			t.Errorf("dashboard still contains removed fleet summary token %q", token)
 		}
 	}
 }

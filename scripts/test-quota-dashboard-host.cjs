@@ -60,7 +60,7 @@ const topOf = f => f.evaluate(() => {
 const clipped = f => f.evaluate(() => {
   const out = [];
   if (document.documentElement.scrollWidth > innerWidth + 1) out.push('page-h-scroll');
-  document.querySelectorAll('button, label, h1, h2, .account-card, .fleet-chip, .card-freshness, .quota-value-reset, .ag-limit-reset, .quota-value-label, .ag-family-head, .ui-select-trigger, .lang-menu-item, .credit-summary, .status-badge, .badge-endpoint').forEach(e => {
+  document.querySelectorAll('button, label, h1, h2, .account-card, .card-freshness, .quota-value-reset, .ag-limit-reset, .quota-value-label, .ag-family-head, .ui-select-trigger, .lang-menu-item, .credit-summary, .status-badge, .badge-endpoint').forEach(e => {
     const cs = getComputedStyle(e);
     if (!e.getClientRects().length || cs.visibility === 'hidden' || e.classList.contains('sr-only') || !e.textContent.trim()) return;
     if (e.scrollWidth > e.clientWidth + 1 && cs.overflowX !== 'visible') out.push((e.id || e.className.toString().slice(0, 30)) + ' ' + e.scrollWidth + '>' + e.clientWidth + ' ' + JSON.stringify(e.textContent.trim().slice(0, 30)));

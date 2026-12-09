@@ -229,7 +229,6 @@ const byId = {
   providerFilter: makeEl('select'),
   endpointFilter: makeEl('select'),
   statusFilter: makeEl('select'),
-  fleetAvailability: makeEl('ul'),
   accountsList: makeEl('div'),
   accountsEmpty: makeEl('div'),
 };
@@ -256,33 +255,6 @@ const ctx = {
 ctx.window.document = ctx.document;
 vm.createContext(ctx);
 vm.runInContext(m[1], ctx);
-
-// 1. Fleet availability collapses AGY (4) and AGY (3.8) into separate chips.
-ctx.renderFleetAvailability([
-  { key: 'claude', label: 'Claude', remaining_percent: 60, accounts: 3 },
-  { key: 'codex', label: 'GPT', remaining_percent: 80, accounts: 1 },
-  { key: 'antigravity_4_gemini', label: 'AGY (4) · Gemini', remaining_percent: 99.3, accounts: 1 },
-  { key: 'antigravity_4_claude', label: 'AGY (4) · Claude/GPT', remaining_percent: 100, accounts: 1 },
-  { key: 'antigravity_3_8_gemini', label: 'AGY (3.8) · Gemini', remaining_percent: 98.9, accounts: 3 },
-  { key: 'antigravity_3_8_claude', label: 'AGY (3.8) · Claude/GPT', remaining_percent: 0, accounts: 3 },
-]);
-const fleetHTML = byId.fleetAvailability.innerHTML;
-assert(fleetHTML.includes('>AGY (4)<'), 'missing AGY (4) fleet chip: ' + fleetHTML);
-assert(fleetHTML.includes('>AGY (3.8)<'), 'missing AGY (3.8) fleet chip: ' + fleetHTML);
-assert(fleetHTML.includes('99.3%') && fleetHTML.includes('100%'), 'missing AGY (4) percentages');
-assert(fleetHTML.includes('98.9%') && fleetHTML.includes('0%'), 'missing AGY (3.8) percentages');
-
-// 1b. Fleet availability preserves nested parentheses on disambiguated AGY pool labels (Pool 0 and Pool 1) and shows tier counts in tooltip.
-ctx.renderFleetAvailability([
-  { key: 'antigravity_gemini', label: 'AGY (AI Ultra/AI Pro (15)) · Gemini', remaining_percent: 97, accounts: 5, model_count: 15, tiers: [{ tier: 'ultra', label: 'AI Ultra', remaining_percent: 98, accounts: 2 }, { tier: 'pro', label: 'AI Pro', remaining_percent: 95, accounts: 3 }] },
-  { key: 'antigravity_claude', label: 'AGY (AI Ultra/AI Pro (15)) · Claude/GPT', remaining_percent: 100, accounts: 5, model_count: 15 },
-  { key: 'antigravity_pool_deadbeef_gemini', label: 'AGY (AI Ultra/AI Pro (12)) · Gemini', remaining_percent: 70, accounts: 2, model_count: 12 },
-  { key: 'antigravity_pool_deadbeef_claude', label: 'AGY (AI Ultra/AI Pro (12)) · Claude/GPT', remaining_percent: 80, accounts: 2, model_count: 12 },
-]);
-const nestedHTML = byId.fleetAvailability.innerHTML;
-assert(nestedHTML.includes('>AGY · AI Ultra/AI Pro (15)<'), 'Pool 0 nested-paren label broken: ' + nestedHTML);
-assert(nestedHTML.includes('>AGY · AI Ultra/AI Pro (12)<'), 'Pool 1 nested-paren label broken: ' + nestedHTML);
-assert(nestedHTML.includes('AI Ultra 98% (2개)'), 'tier tooltip missing account count: ' + nestedHTML);
 
 // 2. Provider filter lists antigravity as a single unified provider unit.
 const accs = [
