@@ -8,11 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"quota-monitor/internal/availability"
 	quotamonitor "quota-monitor/internal/quota"
 )
 
-func TestAntigravitySubPercentResidual429StaysUnavailableAndCountsInAvailability(t *testing.T) {
+func TestAntigravitySubPercentResidual429StaysUnavailable(t *testing.T) {
 	reset(t)
 	origNow := now
 	fixedNow := time.Date(2026, 11, 30, 3, 41, 31, 0, time.UTC)
@@ -74,23 +73,6 @@ func TestAntigravitySubPercentResidual429StaysUnavailableAndCountsInAvailability
 	}
 	if out[0].Operational.Status != "error" || out[0].Operational.NextRetryAfter == nil {
 		t.Fatalf("expected Operational.Status=error and NextRetryAfter retained, got %+v", out[0].Operational)
-	}
-
-	entries := availability.Compute(out)
-	var gem, claude *availability.Entry
-	for i := range entries {
-		switch entries[i].Key {
-		case "antigravity_gemini":
-			gem = &entries[i]
-		case "antigravity_claude":
-			claude = &entries[i]
-		}
-	}
-	if gem == nil || gem.Accounts != 1 || gem.RemainingPercent != 0 || gem.ShortRemainingPercent == nil || *gem.ShortRemainingPercent != 0 {
-		t.Fatalf("expected antigravity_gemini counted at 0%% (5h+weekly), got %+v", entries)
-	}
-	if claude == nil || claude.Accounts != 1 || claude.RemainingPercent != 100 {
-		t.Fatalf("expected antigravity_claude counted at 100%%, got %+v", entries)
 	}
 }
 
@@ -182,7 +164,7 @@ func TestAntigravityPostResetRecoveryPersistsAcrossPassiveRefresh(t *testing.T) 
 	}
 }
 
-func TestAntigravityClaudeSubPercent429StillClampsAfterHealthyGeminiProbe(t *testing.T) {
+func TestAntigravityHealthyGeminiClearsUnavailableDespiteClaudeSubPercent429(t *testing.T) {
 	reset(t)
 	origNow := now
 	fixedNow := time.Date(2026, 11, 30, 3, 41, 31, 0, time.UTC)
@@ -238,22 +220,6 @@ func TestAntigravityClaudeSubPercent429StillClampsAfterHealthyGeminiProbe(t *tes
 	out, _, _ := probeAccounts(context.Background(), quotamonitor.NewClient(srv.URL, "k"), accounts, nil, nil, true)
 	if len(out) != 1 || out[0].Operational.Unavailable == nil || *out[0].Operational.Unavailable {
 		t.Fatalf("healthy Gemini must still clear account-level Operational.Unavailable despite Claude 429: %+v", out)
-	}
-	entries := availability.Compute(out)
-	var gem, claude *availability.Entry
-	for i := range entries {
-		switch entries[i].Key {
-		case "antigravity_gemini":
-			gem = &entries[i]
-		case "antigravity_claude":
-			claude = &entries[i]
-		}
-	}
-	if gem == nil || gem.Accounts != 1 || gem.RemainingPercent != 80 {
-		t.Fatalf("expected antigravity_gemini at 80%%, got %+v", entries)
-	}
-	if claude == nil || claude.Accounts != 1 || claude.RemainingPercent != 0 || claude.ShortRemainingPercent == nil || *claude.ShortRemainingPercent != 0 {
-		t.Fatalf("expected antigravity_claude clamped to 0%% despite cleared account Unavailable, got %+v", entries)
 	}
 }
 

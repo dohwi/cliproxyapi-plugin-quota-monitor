@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"quota-monitor/internal/availability"
 	quotamonitor "quota-monitor/internal/quota"
 )
 
@@ -144,16 +143,6 @@ func TestAntigravityHealthyGeminiClearsUnavailableDespiteClaudeExhaustion(t *tes
 	out, _, _ := probeAccounts(context.Background(), quotamonitor.NewClient(srv.URL, "k"), accounts, nil, nil, true)
 	if len(out) != 1 || out[0].Operational == nil || out[0].Operational.Unavailable == nil || *out[0].Operational.Unavailable {
 		t.Fatalf("expected Operational.Unavailable cleared for healthy Gemini, got %#v", out)
-	}
-	entries := availability.Compute(out)
-	var gem *availability.Entry
-	for i := range entries {
-		if entries[i].Key == "antigravity_gemini" {
-			gem = &entries[i]
-		}
-	}
-	if gem == nil || gem.RemainingPercent != 80 {
-		t.Fatalf("expected antigravity_gemini at 80%%, got %#v", entries)
 	}
 }
 

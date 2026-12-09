@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"quota-monitor/internal/availability"
-	"quota-monitor/internal/overview"
 	quotamonitor "quota-monitor/internal/quota"
 )
 
@@ -96,19 +94,12 @@ func TestCodexGPTImagePassiveHeadersPreserveAccountQuotaAcrossPipeline(t *testin
 		t.Fatalf("ObservedAt = %v, want preserved active observation time %v", acc.ObservedAt, t0)
 	}
 
-	// 2. Fleet availability must retain 80%/60% even when imagegen 429 tripped host unavailable=true.
-	avail := availability.Compute(merged)
-	if len(avail) != 1 || avail[0].Key != "codex" {
-		t.Fatalf("availability = %+v, want single codex entry", avail)
+	// 2. Account windows must retain 80%/60% even when imagegen 429 tripped host unavailable=true.
+	if short, ok := windowRemaining(acc.Windows, 300); !ok || short != 80 {
+		t.Fatalf("5h window corrupted: %+v", acc.Windows)
 	}
-	if avail[0].RemainingPercent != 60 || avail[0].ShortRemainingPercent == nil || *avail[0].ShortRemainingPercent != 80 || avail[0].WeeklyRemainingPercent == nil || *avail[0].WeeklyRemainingPercent != 60 {
-		t.Fatalf("availability percentages corrupted: %+v", avail[0])
-	}
-
-	// 3. Overview must not be polluted by exhausted 1440m imagegen window.
-	ov := overview.Build(merged, false)[1]
-	if ov.RemainingPercent == nil || *ov.RemainingPercent != 60 || len(ov.Limits) != 2 {
-		t.Fatalf("overview corrupted by imagegen window: %+v", ov)
+	if weekly, ok := windowRemaining(acc.Windows, 10080); !ok || weekly != 60 {
+		t.Fatalf("weekly window corrupted: %+v", acc.Windows)
 	}
 
 	// 4. Probe tier must stay healthy even when imagegen 429 set host unavailable=true.
@@ -166,31 +157,23 @@ func TestPrepareCodexMergePassiveNonStandardDurationChainAndOverview(t *testing.
 			t.Fatalf("bare passive 1440m must be dropped instead of kept in account set: %+v", merged1)
 		}
 	}
-	ov1 := overview.Build([]quotamonitor.AccountQuota{{Provider: "codex", Status: quotamonitor.StatusKnown, Windows: merged1}}, false)[1]
-	if ov1.RemainingPercent == nil || *ov1.RemainingPercent != 60 || len(ov1.Limits) != 2 {
-		t.Fatalf("overview polluted after bare 1440m passive: %+v", ov1)
-	}
 
 	// Step 2: Follow-up durationless passive primary(50%) must update 300m (not get hijacked by 1440m).
 	passiveNoDur := []quotamonitor.QuotaWindow{
 		{Name: "primary", RemainingPercent: &rem50},
 	}
 	merged2 := mergeCodexWindowFields(merged1, passiveNoDur, false)
-	avail2 := availability.Compute([]quotamonitor.AccountQuota{{Provider: "codex", Status: quotamonitor.StatusKnown, Windows: merged2}})
-	if len(avail2) != 1 || avail2[0].ShortRemainingPercent == nil || *avail2[0].ShortRemainingPercent != 50 || avail2[0].WeeklyRemainingPercent == nil || *avail2[0].WeeklyRemainingPercent != 60 {
-		t.Fatalf("durationless primary follow-up failed to update 5h window: merged=%+v avail=%+v", merged2, avail2)
-	}
-	ov2 := overview.Build([]quotamonitor.AccountQuota{{Provider: "codex", Status: quotamonitor.StatusKnown, Windows: merged2}}, false)[1]
-	if ov2.RemainingPercent == nil || *ov2.RemainingPercent != 50 || len(ov2.Limits) != 2 {
-		t.Fatalf("overview after durationless follow-up = %+v, want 50%% with 2 limits", ov2)
+	short2, okShort := windowRemaining(merged2, 300)
+	weekly2, okWeekly := windowRemaining(merged2, 10080)
+	if !okShort || short2 != 50 || !okWeekly || weekly2 != 60 {
+		t.Fatalf("durationless primary follow-up failed to update 5h window: %+v", merged2)
 	}
 
 	// Case B: Weekly-only account (10080m in primary slot) receives bare passive primary(1440m).
 	prevWeeklyOnly := []quotamonitor.QuotaWindow{{Name: "primary", WindowMinutes: &min10080, RemainingPercent: &rem60}}
 	mergedWeekly := mergeCodexWindowFields(prevWeeklyOnly, passive1440, false)
-	availWeekly := availability.Compute([]quotamonitor.AccountQuota{{Provider: "codex", Status: quotamonitor.StatusKnown, Windows: mergedWeekly}})
-	if len(availWeekly) != 1 || availWeekly[0].WeeklyRemainingPercent == nil || *availWeekly[0].WeeklyRemainingPercent != 60 {
-		t.Fatalf("passive 1440m evicted weekly-in-primary window: merged=%+v avail=%+v", mergedWeekly, availWeekly)
+	if weekly, ok := windowRemaining(mergedWeekly, 10080); !ok || weekly != 60 {
+		t.Fatalf("passive 1440m evicted weekly-in-primary window: %+v", mergedWeekly)
 	}
 }
 
@@ -380,25 +363,10 @@ func TestActiveProbeFeatureOnlyWHAMDoesNotFalsifyAccountSuccess(t *testing.T) {
 	if len(probedUncached[0].Windows) != 1 || probedUncached[0].Windows[0].Name != "imagegen-primary" || *probedUncached[0].Windows[0].RemainingPercent != 65 {
 		t.Fatalf("uncached feature-only WHAM failed to store imagegen=65%%: %+v", probedUncached[0].Windows)
 	}
-	rem80 := 80.0
-	healthySibling := quotamonitor.AccountQuota{
-		AccountKey: "acc-healthy-sibling",
-		Provider:   "codex",
-		Status:     quotamonitor.StatusKnown,
-		Windows: []quotamonitor.QuotaWindow{
-			{Name: "primary", WindowMinutes: &min300, RemainingPercent: &rem80},
-			{Name: "secondary", WindowMinutes: &min10080, RemainingPercent: &rem80},
-		},
-	}
-	availMix := availability.Compute([]quotamonitor.AccountQuota{probedUncached[0], healthySibling})
-	if len(availMix) != 1 || availMix[0].RemainingPercent != 80 {
-		t.Fatalf("uncached feature-only HTTP 200 WHAM dragged fleet average down from 80%%: %+v", availMix)
-	}
 
 	// Uncached Codex account whose first observation is a real GPT Image 429
 	// (ActiveLimit=imagegen_premium, imagegen=0%, host unavailable=true with matching reset)
-	// plus HTTP 200 WHAM rate_limit:null must NOT be promoted to routable-healthy AND
-	// must be excluded from fleet availability (not counted as 0% dragging healthy 80% to 40%).
+	// plus HTTP 200 WHAM rate_limit:null must NOT be promoted to routable-healthy.
 	imgReset := t1.Add(12 * time.Hour)
 	reached := true
 	uncachedImg429 := []quotamonitor.AccountQuota{{
@@ -426,10 +394,6 @@ func TestActiveProbeFeatureOnlyWHAMDoesNotFalsifyAccountSuccess(t *testing.T) {
 	if isAccountRoutableHealthy(uncachedImg429[0]) {
 		t.Fatalf("unmeasured Codex account with scoped 429 must NOT be promoted to routable-healthy")
 	}
-	availUncached429 := availability.Compute([]quotamonitor.AccountQuota{uncachedImg429[0], healthySibling})
-	if len(availUncached429) != 1 || availUncached429[0].RemainingPercent != 80 {
-		t.Fatalf("unmeasured Codex account with scoped image 429 dragged sibling 80%% down: %+v", availUncached429)
-	}
 
 	// Non-standard top-level WHAM rate_limit (e.g. 60m / 3600s) still counts as active probe success.
 	srv60 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -452,10 +416,6 @@ func TestActiveProbeFeatureOnlyWHAMDoesNotFalsifyAccountSuccess(t *testing.T) {
 	}
 	if tier := classifyAccountTier(probed60[0], false); tier != tierHealthy {
 		t.Fatalf("top-level 60m WHAM account tier = %v, want tierHealthy", tier)
-	}
-	ov60 := overview.Build(probed60, false)[1]
-	if ov60.RemainingPercent == nil || *ov60.RemainingPercent != 70 || len(ov60.Limits) != 1 || ov60.Limits[0].Name != "window-60m" {
-		t.Fatalf("top-level 60m WHAM overview = %+v, want window-60m 70%%", ov60)
 	}
 }
 
@@ -506,14 +466,6 @@ func TestCodexScopedBlockRoutingDustClampAndAuthFailurePriority(t *testing.T) {
 	if sel["codex"].accountKey != "acc-img-429" {
 		t.Fatalf("currentAccountSelection dropped Codex account on GPT Image 429: %+v", sel)
 	}
-	avail := availability.Compute([]quotamonitor.AccountQuota{img429Acc})
-	if len(avail) != 1 || avail[0].ShortRemainingPercent == nil || *avail[0].ShortRemainingPercent != 4 || avail[0].RemainingPercent != 4 {
-		t.Fatalf("GPT Image 429 dust-clamped healthy 4%% 5h window in availability: %+v", avail)
-	}
-	ov := overview.Build([]quotamonitor.AccountQuota{img429Acc}, false)[1]
-	if ov.RemainingPercent == nil || *ov.RemainingPercent != 4 {
-		t.Fatalf("GPT Image 429 dust-clamped healthy 4%% 5h window in overview: %+v", ov)
-	}
 	dto := sanitizeAccountsWithSelection([]quotamonitor.AccountQuota{img429Acc}, sel)
 	for _, w := range dto[0].Windows {
 		if w.Name == "primary" && w.LimitReached != nil && *w.LimitReached {
@@ -531,10 +483,6 @@ func TestCodexScopedBlockRoutingDustClampAndAuthFailurePriority(t *testing.T) {
 		Unavailable:   &unavail,
 		StatusMessage: `{"error":"invalid_grant","status":401}`,
 	}
-	availAuth := availability.Compute([]quotamonitor.AccountQuota{authFailAcc})
-	if len(availAuth) != 1 || availAuth[0].RemainingPercent != 0 {
-		t.Fatalf("401 invalid_grant was masked by past exhausted imagegen window: %+v", availAuth)
-	}
 	if isAccountRoutableHealthy(authFailAcc) {
 		t.Fatalf("401 invalid_grant account must not be routable-healthy")
 	}
@@ -550,9 +498,8 @@ func TestCodexScopedBlockRoutingDustClampAndAuthFailurePriority(t *testing.T) {
 		StatusMessage:  `{"error":{"type":"usage_limit_reached"}}`,
 		NextRetryAfter: &fiveReset,
 	}
-	availReal := availability.Compute([]quotamonitor.AccountQuota{real5h429})
-	if len(availReal) != 1 || availReal[0].ShortRemainingPercent == nil || *availReal[0].ShortRemainingPercent != 0 {
-		t.Fatalf("real 5h account 429 failed to dust-clamp 4%% window: %+v", availReal)
+	if isAccountRoutableHealthy(real5h429) {
+		t.Fatalf("real 5h account 429 must not be routable-healthy")
 	}
 
 	// 4. Host status="error" with verified 429 quota_exhausted + imagegen_premium 0%
@@ -568,9 +515,6 @@ func TestCodexScopedBlockRoutingDustClampAndAuthFailurePriority(t *testing.T) {
 	if !isAccountRoutableHealthy(img429ErrStatus) {
 		t.Fatalf("status=error with verified 429 imagegen_premium must remain routable-healthy")
 	}
-	if got := availability.Compute([]quotamonitor.AccountQuota{img429ErrStatus}); len(got) != 1 || got[0].RemainingPercent != 4 {
-		t.Fatalf("status=error verified 429 imagegen_premium clamped 4%% 5h: %+v", got)
-	}
 	nonQuota500 := img429Acc
 	nonQuota500.AccountKey = "acc-500"
 	nonQuota500.Operational = &quotamonitor.OperationalStatus{
@@ -580,9 +524,6 @@ func TestCodexScopedBlockRoutingDustClampAndAuthFailurePriority(t *testing.T) {
 	}
 	if isAccountRoutableHealthy(nonQuota500) {
 		t.Fatalf("non-quota 500 error must not be routable-healthy")
-	}
-	if got := availability.Compute([]quotamonitor.AccountQuota{nonQuota500}); len(got) != 1 || got[0].RemainingPercent != 0 {
-		t.Fatalf("non-quota 500 error must report 0%% unusable: %+v", got)
 	}
 
 	// 5. Scope mismatch (ActiveLimit=imagegen_premium with healthy imagegen + past exhausted code-review)
@@ -641,8 +582,8 @@ func TestCodexScopedBlockRoutingDustClampAndAuthFailurePriority(t *testing.T) {
 	if !quotamonitor.IsCodexScopedOperationalBlock(delayedImg429) {
 		t.Fatalf("10m short backoff anchored at ScopedObservedAt=10:45 must qualify as scoped-only")
 	}
-	if got := availability.Compute([]quotamonitor.AccountQuota{delayedImg429}); len(got) != 1 || got[0].RemainingPercent != 4 {
-		t.Fatalf("delayed passive image 429 collapsed 4%% 5h window: %+v", got)
+	if !isAccountRoutableHealthy(delayedImg429) {
+		t.Fatalf("delayed passive image 429 must keep the account routable-healthy")
 	}
 }
 
@@ -696,8 +637,8 @@ func TestActiveProbeAndFollowupAuthFilesPreserveCodexScoped429Isolation(t *testi
 	if probed[0].ActiveLimit != "imagegen_premium" {
 		t.Fatalf("active probe cleared ActiveLimit while imagegen-primary remained exhausted: %q", probed[0].ActiveLimit)
 	}
-	if avail := availability.Compute(probed); len(avail) != 1 || avail[0].RemainingPercent != 4 {
-		t.Fatalf("after active probe, 4%% 5h window collapsed: %+v", avail)
+	if short, ok := windowRemaining(probed[0].Windows, 300); !ok || short != 4 {
+		t.Fatalf("after active probe, 4%% 5h window collapsed: %+v", probed[0].Windows)
 	}
 
 	// Next snapshot read (10s later) re-reads auth-files with ObservedAt=t0 <= LastSuccessAt
@@ -708,8 +649,8 @@ func TestActiveProbeAndFollowupAuthFilesPreserveCodexScoped429Isolation(t *testi
 	if merged[0].ActiveLimit != "imagegen_premium" {
 		t.Fatalf("retainActive lost scoped ActiveLimit: %q", merged[0].ActiveLimit)
 	}
-	if avail := availability.Compute(merged); len(avail) != 1 || avail[0].RemainingPercent != 4 {
-		t.Fatalf("after follow-up auth-files poll, 4%% 5h collapsed to 0%%: %+v", avail)
+	if short, ok := windowRemaining(merged[0].Windows, 300); !ok || short != 4 {
+		t.Fatalf("after follow-up auth-files poll, 4%% 5h collapsed: %+v", merged[0].Windows)
 	}
 	if !isAccountRoutableHealthy(merged[0]) {
 		t.Fatalf("after follow-up auth-files poll, healthy Codex account lost routability")

@@ -148,8 +148,7 @@ cliproxyapi-plugin-quota-monitor/
 │   ├── quota/              # 공급자별 쿼터 클라이언트, 파서 및 도메인 모델
 │   ├── plugin/             # 플러그인 수명주기, 수집 스케줄러, 스냅샷, 핸들러
 │   ├── authdir/            # CLIProxyAPI auth-dir 파서
-│   ├── availability/       # 공급자 패밀리별 가용성 평가
-│   ├── overview/           # 공급자별 보수적 쿼터 요약
+│   ├── availability/       # 카드용 공급자/모델 풀 묶음
 │   └── dashboard/          # 내장 대시보드: dashboard.html, style.css, app.js, 폰트 에셋
 ├── docs/                   # 프로토콜 계약, 관리 명세 및 이미지
 ├── scripts/                # 릴리스 패키징, 네이티브 빌드, 대시보드 검증 스크립트

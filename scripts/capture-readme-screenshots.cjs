@@ -33,13 +33,6 @@ const accounts = [
   { ...base, account_key: 'cx6', provider: 'codex', account: 'standby-backup@example.invalid', plan_type: 'plus', endpoint: 'direct', observed_at: minutesAgo(7),
     windows: [win('primary', 50, 5), win('secondary', 100, 120)] },
 ];
-const availability = [
-  { key: 'claude', label: 'Claude', remaining_percent: 85, accounts: 1 },
-  { key: 'codex', label: 'GPT', remaining_percent: 61, accounts: 6 },
-  { key: 'antigravity_gemini', label: '안티그래비티 · Gemini', remaining_percent: 100, accounts: 1 },
-  { key: 'antigravity_claude', label: '안티그래비티 · Claude', remaining_percent: 9, accounts: 1 },
-];
-
 async function capture(browser, lang, kind) {
   const mobile = kind === 'mobile';
   const ctx = await browser.newContext({ locale: lang === 'en' ? 'en-US' : 'ko-KR', reducedMotion: 'reduce', viewport: mobile ? { width: 390, height: 900 } : { width: 1440, height: 1080 } });
@@ -48,7 +41,7 @@ async function capture(browser, lang, kind) {
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (route.request().resourceType() === 'document') return route.fulfill({ contentType: 'text/html', body: source });
-    if (url.pathname.endsWith('/data/accounts')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ configured: true, snapshot_complete: true, accounts, availability }) });
+    if (url.pathname.endsWith('/data/accounts')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ configured: true, snapshot_complete: true, accounts }) });
     const asset = path.join(root, 'internal/dashboard/assets', path.basename(url.pathname));
     if (fs.existsSync(asset) && fs.statSync(asset).isFile()) return route.fulfill({ contentType: 'font/woff2', body: fs.readFileSync(asset) });
     return route.fulfill({ status: 404, body: '' });

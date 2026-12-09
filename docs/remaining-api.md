@@ -1,4 +1,4 @@
-# Quota remaining overview and account refresh
+# Quota snapshot and account refresh
 
 The quota-monitor plugin serves its cached quota data to the dashboard through
 management-authenticated routes (the dashboard asks the operator for the
@@ -8,28 +8,21 @@ management key). Snapshot reads remain read-only.
 
 `GET /v0/management/plugins/quota-monitor/data/accounts`
 
-In addition to the existing account windows, the response includes a server-side
-`overview` grouped by provider and model family. It covers all non-disabled
-accounts, not just the most recently used account. Antigravity Gemini and Claude
-allowances are reported separately. Remaining percentages describe the most
-constrained known allowance; percentages across different accounts are never
-added. Unknown allowances stay unknown, and stale data is explicitly marked.
+The response lists remaining quota per account (`accounts[].windows`). No pooled
+fleet average or per-provider summary is computed: each account is shown and
+reported on its own. Antigravity Gemini and Claude allowances are reported
+separately. Unknown allowances stay unknown, and stale data is explicitly marked.
 Overage billing and code-review allowances are excluded from subscription usage.
 For Codex, a reported window duration takes precedence over the `primary` or
-`secondary` slot name. Accounts with only a weekly window have no 5-hour row;
-their weekly value also contributes to the server-side `availability` summary. The
+`secondary` slot name. Accounts with only a weekly window have no 5-hour row. The
 reset countdown is not used to infer the window duration.
 For official Claude accounts, an explicit `null` for `five_hour` or `seven_day`
 clears the corresponding cached window. Partial or failed responses do not
 clear it. For Antigravity, a reported period takes precedence over the bucket
 label. A missing bucket stays visibly unreported in the card, because a partial
 provider response does not establish that the account has no such limit.
-For all supported providers, the `availability` summary excludes unmeasured windows
-and uses a measured weekly quota when no measured 5-hour quota is available.
-This is quota utilization, not an estimate of remaining tokens or money.
-The dashboard does not draw this pooled summary; it shows remaining quota per
-account card. The field stays in the response for other consumers such as the
-host tab bar.
+Remaining percentages are quota utilization, not an estimate of remaining
+tokens or money.
 
 ## Explicit refresh
 
@@ -57,5 +50,4 @@ clients must inspect this field, not just HTTP success. Upstream error details
 are not returned.
 
 The dashboard offers both full refresh and per-account buttons, showing progress,
-cooldown and result feedback. Overview data stays global when account filters are
-changed.
+cooldown and result feedback.
