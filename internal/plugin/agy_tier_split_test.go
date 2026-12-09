@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"quota-monitor/internal/availability"
 	quotamonitor "quota-monitor/internal/quota"
 )
 
@@ -356,9 +355,8 @@ func TestAntigravityStartupEmptyModelsRecoversBeforeQuotaDue(t *testing.T) {
 	if first.err != nil || len(first.accounts) != 3 {
 		t.Fatalf("first collect: len=%d err=%v", len(first.accounts), first.err)
 	}
-	avail1 := availability.Compute(first.accounts)
-	if len(avail1) != 2 {
-		t.Fatalf("expected 2 merged entries before models ready, got %d: %+v", len(avail1), avail1)
+	if n := distinctPools(first.accounts); n != 1 {
+		t.Fatalf("expected 1 merged pool before models ready, got %d", n)
 	}
 	apiAfterFirst := apiCalls.Load()
 
@@ -379,9 +377,8 @@ func TestAntigravityStartupEmptyModelsRecoversBeforeQuotaDue(t *testing.T) {
 	}
 	// Local loopback model refresh must have populated Models and split availability immediately:
 	// Ultra gets Gemini+Claude, while Pro Trial (Lite, no Claude 5.5) gets Gemini only.
-	avail2 := availability.Compute(second.accounts)
-	if len(avail2) != 3 {
-		t.Fatalf("expected 3 split entries after loopback model recovery, got %d: %+v", len(avail2), avail2)
+	if n := distinctPools(second.accounts); n != 2 {
+		t.Fatalf("expected 2 split pools after loopback model recovery, got %d", n)
 	}
 	safe := sanitizeAccounts(second.accounts)
 	countsByAcc := map[string]int{}
@@ -606,23 +603,23 @@ func TestModelPoolShrinkSwapHysteresisPreventsFlapping(t *testing.T) {
 
 	// Initial: both accounts have 3 models -> 1 merged pool.
 	accs0 := runNext()
-	if avail := availability.Compute(accs0); len(avail) != 1 {
-		t.Fatalf("initial should be 1 merged pool, got %d: %+v", len(avail), avail)
+	if n := distinctPools(accs0); n != 1 {
+		t.Fatalf("initial should be 1 merged pool, got %d", n)
 	}
 
 	// Shrink #1 and #2 on ultra: must stay 1 merged pool (3 models retained).
 	shrinkMode.Store(true)
 	for cycle := 1; cycle <= 2; cycle++ {
 		accs := runNext()
-		if avail := availability.Compute(accs); len(avail) != 1 || avail[0].ModelCount != 3 {
-			t.Fatalf("shrink cycle %d flapped prematurely: %+v", cycle, avail)
+		if n := distinctPools(accs); n != 1 {
+			t.Fatalf("shrink cycle %d flapped prematurely: %d pools", cycle, n)
 		}
 	}
 
 	// Shrink #3: confirmed permanent change -> splits cleanly into 2 pools (3 vs 2).
 	accs3 := runNext()
-	if avail := availability.Compute(accs3); len(avail) != 2 {
-		t.Fatalf("shrink cycle 3 should commit split into 2 pools, got %d: %+v", len(avail), avail)
+	if n := distinctPools(accs3); n != 2 {
+		t.Fatalf("shrink cycle 3 should commit split into 2 pools, got %d", n)
 	}
 }
 

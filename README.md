@@ -148,8 +148,7 @@ cliproxyapi-plugin-quota-monitor/
 │   ├── quota/              # Per-provider quota clients, parsers and domain models
 │   ├── plugin/             # Plugin lifecycle, collection scheduler, snapshots, handlers
 │   ├── authdir/            # CLIProxyAPI auth-dir parser
-│   ├── availability/       # Per-provider-family availability evaluation
-│   ├── overview/           # Conservative per-provider quota summary
+│   ├── availability/       # Provider/model-pool grouping for cards
 │   └── dashboard/          # Embedded dashboard: dashboard.html, style.css, app.js, font assets
 ├── docs/                   # Protocol contract, management spec and images
 ├── scripts/                # Release packaging, native build and dashboard verification scripts

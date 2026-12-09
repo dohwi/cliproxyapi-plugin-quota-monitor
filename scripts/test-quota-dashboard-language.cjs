@@ -18,7 +18,6 @@ const accounts = [
   { account_key: 'c', provider: 'antigravity', account: 'ag@example.invalid', status: 'known', endpoint: 'direct', observed_at: now, operational: {}, windows: ['Gemini five hour', 'Gemini weekly', 'Claude five hour', 'Claude weekly'].map((name, j) => ({ name, remaining_percent: j === 2 ? 0 : 55, reset_at: reset(j ? 120 : 3) })) },
   { account_key: 'd', provider: 'claude', account: 'claude@example.invalid', status: 'known', endpoint: 'warp2', observed_at: now, operational: {}, windows: [{ name: 'five-hour', remaining_percent: 40, reset_at: reset(2) }, { name: 'weekly', remaining_percent: 70, reset_at: reset(100) }, { name: 'weekly-oauth-apps', remaining_percent: 90, reset_at: reset(100) }] },
 ];
-const avail = [{ key: 'claude', label: 'Claude', remaining_percent: 40, accounts: 1 }, { key: 'codex', label: 'GPT', remaining_percent: 50, accounts: 2 }, { key: 'antigravity_gemini', label: '안티그래비티 · Gemini', remaining_percent: 55, accounts: 1 }, { key: 'antigravity_claude', label: '안티그래비티 · Claude/GPT', remaining_percent: 0, accounts: 1 }];
 const hangul = s => /[가-힣]/.test(s);
 (async () => {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.BROWSER_EXECUTABLE || undefined, args: ['--no-sandbox'] });
@@ -34,7 +33,7 @@ const hangul = s => /[가-힣]/.test(s);
       await page.route('**/*', async route => {
         const url = new URL(route.request().url());
         if (route.request().resourceType() === 'document') return route.fulfill({ contentType: 'text/html', body: source });
-        if (url.pathname.endsWith('/data/accounts')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ configured: true, snapshot_complete: true, accounts, availability: avail }) });
+        if (url.pathname.endsWith('/data/accounts')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ configured: true, snapshot_complete: true, accounts }) });
         const asset = path.join(root, 'internal/dashboard/assets', path.basename(url.pathname));
         if (fs.existsSync(asset) && fs.statSync(asset).isFile()) return route.fulfill({ contentType: 'font/woff2', body: fs.readFileSync(asset) });
         return route.fulfill({ status: 404, body: '' });

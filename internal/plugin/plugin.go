@@ -22,14 +22,13 @@ import (
 	"quota-monitor/internal/authdir"
 	"quota-monitor/internal/availability"
 	"quota-monitor/internal/dashboard"
-	"quota-monitor/internal/overview"
 	quotamonitor "quota-monitor/internal/quota"
 	"quota-monitor/internal/secret"
 )
 
 const (
 	pluginName                = "quota-monitor"
-	pluginVersion             = "0.11.5"
+	pluginVersion             = "0.11.6"
 	pluginAuthor              = "dohwi"
 	pluginRepo                = "https://github.com/dohwi/cliproxyapi-plugin-quota-monitor"
 	pluginSchemaVersion       = 6
@@ -1620,7 +1619,7 @@ func handleManagementHandle(raw []byte) []byte {
 			}
 		}
 		// Management API retains its authenticated contract, including internal auth_index fields.
-		body := map[string]any{"configured": configured, "accounts": result.accounts, "stale": result.stale, "generation": result.generation, "truncated": result.truncated, "availability": availability.Compute(result.accounts), "overview": overview.Build(result.accounts, result.stale)}
+		body := map[string]any{"configured": configured, "accounts": result.accounts, "stale": result.stale, "generation": result.generation, "truncated": result.truncated}
 		if reason != "" {
 			body["reason"], body["reason_code"] = reason, reasonCode(reason)
 		}
@@ -1692,8 +1691,6 @@ func resourceSnapshot() map[string]any {
 		"reason":                 reason,
 		"reason_code":            reasonCode(reason),
 		"accounts":               sanitizeAccountsWithSelection(accounts, current),
-		"availability":           availability.Compute(accounts),
-		"overview":               overview.Build(accounts, stale),
 		"count":                  len(accounts),
 		"stale":                  stale,
 		"generation":             generation,
@@ -2371,7 +2368,7 @@ func probeAccountsProgressive(ctx context.Context, client *quotamonitor.Client, 
 			// Refresh scoped feature windows without falsifying account-wide probe
 			// success, LastSuccessAt, or operational recovery. Crucially, when no
 			// prior account-wide 5h/7d exists yet, keep StatusUnknown (not StatusError)
-			// so a healthy account is not penalized as 0% unusable in fleet availability.
+			// so a healthy account is not shown as an unusable error.
 			scopedAt := now()
 			anchorWindowResets(wins, scopedAt)
 			a.Windows = mergeCodexScopedOnly(a.Windows, wins)

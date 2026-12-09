@@ -34,7 +34,7 @@ const accounts = [
   { account_key: 'claude-weekly', provider: 'claude', account: 'claude-7d@example.invalid', status: 'known', endpoint: 'direct', observed_at: now, windows: [{ name: 'weekly', window_minutes: 10080, remaining_percent: 75, reset_at: reset(120) }] },
   { account_key: 'ag-weekly', provider: 'antigravity', account: 'ag-7d@example.invalid', status: 'known', endpoint: 'direct', observed_at: now, windows: [{ name: 'Gemini Models / Five Hour Limit Remaining', window_minutes: 10080, remaining_percent: 80, reset_at: reset(120) }, { name: 'Claude and GPT models / Five Hour Limit Remaining', window_minutes: 300, remaining_percent: 60, reset_at: reset(3) }] },
 ];
-const snapshot = { configured: true, snapshot_complete: true, reason: 'auth_files_failed', reason_code: 'auth_files_failed', health: { last_category: 'auth_files_failed', failures: 1 }, accounts, availability: [] };
+const snapshot = { configured: true, snapshot_complete: true, reason: 'auth_files_failed', reason_code: 'auth_files_failed', health: { last_category: 'auth_files_failed', failures: 1 }, accounts };
 const ORIGIN = 'http://console.invalid';
 const DASH = ORIGIN + '/v0/resource/plugins/quota-monitor/dashboard';
 const parentHTML = lang => `<!DOCTYPE html><html lang="${lang}"><head><style>body{margin:0}iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}#tools{position:fixed;top:0;right:0;left:0;height:76px;background:#0001;pointer-events:none;z-index:9}@media(max-width:768px){#tools{height:60px}}</style></head><body><div id="tools"></div><iframe id="plugin" src="${DASH}"></iframe></body></html>`;
