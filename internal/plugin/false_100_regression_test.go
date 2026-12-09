@@ -194,7 +194,6 @@ function makeEl(tag, id) {
 }
 const byId = {
   accountsList: makeEl('div', 'accountsList'),
-  fleetAvailability: makeEl('ul', 'fleetAvailability'),
   statusFilter: makeEl('select', 'statusFilter'),
   providerFilter: makeEl('select', 'providerFilter'),
   endpointFilter: makeEl('select', 'endpointFilter'),
@@ -260,11 +259,6 @@ assert(ctx.fmtPct(false) === '—', 'fmtPct false => dash');
 assert(ctx.fmtPct(Infinity) === '—', 'fmtPct Infinity => dash');
 assert(ctx.fmtPct(0) === '0%', 'fmtPct 0 => 0%');
 
-assert(ctx.validFleetPercent('') === null, 'validFleetPercent empty string => null');
-assert(ctx.validFleetPercent(false) === null, 'validFleetPercent false => null');
-assert(ctx.validFleetPercent(true) === null, 'validFleetPercent true => null');
-assert(ctx.validFleetPercent(0) === 0, 'validFleetPercent 0 => 0');
-
 // 2. Claude disabled overage billing window must not make healthy account limited.
 const claudeWithOverage = {
   provider: 'claude',
@@ -292,11 +286,11 @@ assert(card && card.getAttribute('data-availability') === 'error', 'rendered err
 const quotaBody = card.children.find(c => c.className === 'card-quota');
 assert(quotaBody && quotaBody.children[0] && quotaBody.children[0].className.includes('is-error'), 'valueless error window renders is-error fetchFailed panel');
 
-// 4. Incomplete startup snapshot must NOT render fleetAvailability prematurely.
+// 4. Incomplete empty startup snapshot (with a 0% availability entry) must not replace the cards.
 ctx.mgmtKey = 'valid-key';
 ctx.keyVerified = true;
 ctx.cachedAccounts = [];
-byId.fleetAvailability.innerHTML = '';
+const cardsBefore = byId.accountsList.children.length;
 fetchImpl = async () => ({
   ok: true, status: 200,
   json: async () => ({
@@ -310,7 +304,8 @@ fetchImpl = async () => ({
   ctx.loadDashboard(true);
   await new Promise(r => setTimeout(r, 0));
   await new Promise(r => setTimeout(r, 0));
-  assert(byId.fleetAvailability.innerHTML === '', 'incomplete startup snapshot must not flash fleetAvailability: ' + byId.fleetAvailability.innerHTML);
+  assert(byId.accountsList.children.length === cardsBefore, 'incomplete startup snapshot must not re-render the cards');
+  assert(!byId.accountsList.innerHTML.includes('>0%<'), 'availability entries must not leak into the cards: ' + byId.accountsList.innerHTML);
   console.log('OK_FALSE_100_NODE');
 })().catch(e => { console.error(e); process.exit(1); });
 `

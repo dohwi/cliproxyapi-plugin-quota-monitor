@@ -134,7 +134,6 @@ const byId = {
   providerFilter: makeEl('select'),
   endpointFilter: makeEl('select'),
   statusFilter: makeEl('select'),
-  fleetAvailability: makeEl('ul'),
   accountsList: makeEl('div'),
   accountsEmpty: makeEl('div'),
 };
@@ -235,44 +234,7 @@ assert(agTrialProHTML.includes('AI Pro Trial') && !agTrialProHTML.includes('Lite
 assert(agTrialUnknownHTML.includes('Trial/Free') && !agTrialUnknownHTML.includes('Lite'), 'AG unknown limited badge: ' + agTrialUnknownHTML);
 assert(agTrialFreeHTML.includes('Free') && !agTrialFreeHTML.includes('Lite'), 'AG free limited badge: ' + agTrialFreeHTML);
 
-// 3. Fleet availability promotes official single-tier labels (AGY · AI Ultra, AGY · AI Pro Trial) and never shows arbitrary Lite.
-ctx.renderFleetAvailability([
-  { key: 'claude', label: 'Claude', remaining_percent: 9.1, accounts: 2, tiers: [{ tier: 'ultra', label: 'Ultra', remaining_percent: 0, accounts: 1 }, { tier: 'pro', label: 'Pro', remaining_percent: 100, accounts: 1 }] },
-  { key: 'antigravity_gemini', label: 'AGY · Gemini', remaining_percent: 99, accounts: 1, tiers: [{ tier: 'ultra', label: 'AI Ultra', remaining_percent: 99, accounts: 1 }] },
-  { key: 'antigravity_claude', label: 'AGY · Claude', remaining_percent: 98, accounts: 1, tiers: [{ tier: 'ultra', label: 'AI Ultra', remaining_percent: 98, accounts: 1 }] },
-  { key: 'antigravity_lite_gemini', label: 'AGY (AI Pro Trial) · Gemini', remaining_percent: 90, accounts: 3, tiers: [{ tier: 'pro', label: 'AI Pro Trial', remaining_percent: 90, accounts: 3 }] }
-]);
-const fleetHTML = byId.fleetAvailability.innerHTML;
-assert(fleetHTML.includes('>AGY · AI Ultra<') && fleetHTML.includes('>AGY · AI Pro Trial<'), 'expected official AGY tier chips: ' + fleetHTML);
-assert(!fleetHTML.includes('Lite'), 'must not display arbitrary Lite label: ' + fleetHTML);
-assert(fleetHTML.includes('Ultra 0%') && fleetHTML.includes('Pro 100%'), 'expected tier breakdown in Claude tooltip: ' + fleetHTML);
-assert(fleetHTML.includes('AI Ultra 99%') && fleetHTML.includes('AI Pro Trial 90%'), 'expected tier breakdown in AGY tooltips: ' + fleetHTML);
-
-// 4. Dual-window and 5h-only entries render 5시간/주간 directly on every chip without inventing missing windows.
-ctx.renderFleetAvailability([
-  { key: 'claude', label: 'Claude', remaining_percent: 5, short_remaining_percent: 100, weekly_remaining_percent: 5, accounts: 2, tiers: [{ tier: 'pro', label: 'Pro', remaining_percent: 5, short_remaining_percent: 100, weekly_remaining_percent: 5, accounts: 2 }] },
-  { key: 'antigravity_gemini', label: 'AGY · Gemini', remaining_percent: 90, short_remaining_percent: 90, accounts: 2, tiers: [{ tier: 'ultra', label: 'AI Ultra', remaining_percent: 90, short_remaining_percent: 90, accounts: 2 }] },
-  { key: 'antigravity_claude', label: 'AGY · Claude', remaining_percent: 17, short_remaining_percent: 17, accounts: 2, tiers: [{ tier: 'ultra', label: 'AI Ultra', remaining_percent: 17, short_remaining_percent: 17, accounts: 2 }] }
-]);
-const dualFleetHTML = byId.fleetAvailability.innerHTML;
-assert(dualFleetHTML.includes('>5시간<') && dualFleetHTML.includes('>100%<') && dualFleetHTML.includes('>주간<') && dualFleetHTML.includes('>5%<'), 'expected Claude 5시간 100% and 주간 5% bars: ' + dualFleetHTML);
-assert(dualFleetHTML.includes('>AGY · AI Ultra<') && dualFleetHTML.includes('>Gemini<') && dualFleetHTML.includes('>90%<') && dualFleetHTML.includes('>Claude<') && dualFleetHTML.includes('>17%<'), 'expected AGY · AI Ultra matrix rows: ' + dualFleetHTML);
-assert(!dualFleetHTML.includes('Claude/GPT'), 'must not display retired Claude/GPT label: ' + dualFleetHTML);
-assert(!dualFleetHTML.includes('주간 90%'), 'expected 5h-only AGY Ultra without fake weekly: ' + dualFleetHTML);
-
-// 5. Dynamically split Codex and Antigravity model pools preserve pool labels, pair AGY families, and render clean counts.
-ctx.renderFleetAvailability([
-  { key: 'codex', label: 'GPT · Pro 200', remaining_percent: 80, short_remaining_percent: 90, weekly_remaining_percent: 80, accounts: 2, tiers: [{ tier: 'pro_200', label: 'Pro 200', remaining_percent: 80, accounts: 2 }] },
-  { key: 'codex_pool_a1b2c3d4', label: 'GPT · Pro 100/Plus', remaining_percent: 40, short_remaining_percent: 50, weekly_remaining_percent: 40, accounts: 3, tiers: [{ tier: 'pro_100', label: 'Pro 100', remaining_percent: 45, accounts: 2 }, { tier: 'plus', label: 'Plus', remaining_percent: 20, accounts: 1 }] },
-  { key: 'antigravity_pool_deadbeef_gemini', label: 'AGY (AI Pro) · Gemini', remaining_percent: 60, short_remaining_percent: 70, weekly_remaining_percent: 60, accounts: 2, tiers: [{ tier: 'pro', label: 'AI Pro', remaining_percent: 60, accounts: 2 }] },
-  { key: 'antigravity_pool_deadbeef_claude', label: 'AGY (AI Pro) · Claude', remaining_percent: 65, short_remaining_percent: 75, weekly_remaining_percent: 65, accounts: 2, tiers: [{ tier: 'pro', label: 'AI Pro', remaining_percent: 65, accounts: 2 }] }
-]);
-const dynPoolHTML = byId.fleetAvailability.innerHTML;
-assert(dynPoolHTML.includes('>GPT · Pro 200<') && dynPoolHTML.includes('>2개<'), 'expected primary split codex pool label & count: ' + dynPoolHTML);
-assert(dynPoolHTML.includes('>GPT · Pro 100/Plus<') && dynPoolHTML.includes('>3개<'), 'expected secondary split codex pool label & count: ' + dynPoolHTML);
-assert(dynPoolHTML.includes('>AGY · AI Pro<') && dynPoolHTML.includes('>70%<') && dynPoolHTML.includes('>75%<'), 'expected dynamic AGY pool paired into one chip: ' + dynPoolHTML);
-
-// 6. Antigravity account with claude_supported=false hides Claude section on card (even with generic windows) and badges pro as AI Pro Trial.
+// 3. Antigravity account with claude_supported=false hides Claude section on card (even with generic windows) and badges pro as AI Pro Trial.
 const trialNeonAcc = {
   account_key: 'ag-trial-neon', provider: 'antigravity', plan_type: 'pro', model_tier: 'full', claude_supported: false,
   account: 't***1@example.com', endpoint: 'warp1', status: 'known',
@@ -297,17 +259,6 @@ ctx.cachedAccounts = [trialNeonAcc];
 ctx.renderAccounts([trialNeonAcc]);
 const trialCardBadge = findProvHTML(byId.accountsList.children[0]);
 assert(trialCardBadge.includes('AI Pro Trial'), 'claude_supported=false pro card must badge AI Pro Trial: ' + trialCardBadge);
-
-// 7. Own Ultra + non-owner Ultra (Gemini-only) + AI Pro Trial render distinct chip labels and AGY icon classes.
-ctx.renderFleetAvailability([
-  { key: 'antigravity_gemini', label: 'AGY · Gemini', short: 'AG', remaining_percent: 93, short_remaining_percent: 93, weekly_remaining_percent: 98, accounts: 1, tiers: [{ tier: 'ultra', label: 'AI Ultra', remaining_percent: 93, accounts: 1 }] },
-  { key: 'antigravity_claude', label: 'AGY · Claude', short: 'AG', remaining_percent: 100, short_remaining_percent: 100, weekly_remaining_percent: 100, accounts: 1, tiers: [{ tier: 'ultra', label: 'AI Ultra', remaining_percent: 100, accounts: 1 }] },
-  { key: 'antigravity_pool_beefcafe_gemini', label: 'AGY (AI Ultra (Gemini)) · Gemini', short: 'AG', remaining_percent: 80, short_remaining_percent: 80, weekly_remaining_percent: 85, accounts: 1, tiers: [{ tier: 'ultra', label: 'AI Ultra', remaining_percent: 80, accounts: 1 }] },
-  { key: 'antigravity_lite_gemini', label: 'AGY (AI Pro Trial) · Gemini', short: 'AGT', remaining_percent: 68, short_remaining_percent: 68, weekly_remaining_percent: 92, accounts: 1, tiers: [{ tier: 'pro', label: 'AI Pro Trial', remaining_percent: 68, accounts: 1 }] }
-]);
-const mixedUltraHTML = byId.fleetAvailability.innerHTML;
-assert(mixedUltraHTML.includes('>AGY · AI Ultra<') && mixedUltraHTML.includes('>AGY · AI Ultra (Gemini)<') && mixedUltraHTML.includes('>AGY · AI Pro Trial<'), 'expected 3 distinct AGY chips: ' + mixedUltraHTML);
-assert(mixedUltraHTML.includes('fleet-chip-icon-ag-full') && mixedUltraHTML.includes('fleet-chip-icon-ag-lite'), 'expected AGY full/lite chip icon color classes: ' + mixedUltraHTML);
 
 console.log('OK_TIER_EP_GROUPING');
 `

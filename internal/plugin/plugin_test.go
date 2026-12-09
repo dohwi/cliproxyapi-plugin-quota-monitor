@@ -2105,7 +2105,7 @@ func TestMergedAntigravityCard(t *testing.T) {
 			t.Errorf("dashboard.HTML retains removed Antigravity toggle %q", forbidden)
 		}
 	}
-	for _, required := range []string{"안티그래비티 · ", "Claude · ", "grid-auto-rows: 1fr;", "height: 100%", "credit-summary"} {
+	for _, required := range []string{"t('ag.name')+' · '", "Claude · ", "grid-auto-rows: 1fr;", "height: 100%", "credit-summary"} {
 		if !strings.Contains(dashboard.HTML, required) {
 			t.Errorf("dashboard.HTML missing merged-card marker %q", required)
 		}

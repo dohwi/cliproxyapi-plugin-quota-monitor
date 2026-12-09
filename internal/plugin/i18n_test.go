@@ -96,9 +96,9 @@ if (I18N.en['lang.auto'] !== 'Follow CLIProxyAPI' || I18N.ko['lang.auto'] !== 'C
 const used = new Set();
 for (const r of src.matchAll(/\bt[n]?\('([\w.]+)'/g)) used.add(r[1]);
 for (const r of html.matchAll(/data-i18n(?:-aria)?="([\w.]+)"/g)) used.add(r[1]);
-const dynamic = /^(fleet|grp)\./;
+const dynamic = /^grp\./;
 for (const k of used) if (!(k in I18N.ko && k in I18N.en && k in I18N['zh-CN']) && !dynamic.test(k)) fail.push('unknown key used: ' + k);
-for (const k of ['grp.antigravity','grp.claude','grp.limits','grp.unknown','fleet.antigravity_gemini','fleet.antigravity_claude','fleet.antigravity_4_gemini','fleet.antigravity_4_claude','fleet.antigravity_3_8_gemini','fleet.antigravity_3_8_claude']) if (!(k in I18N.ko && k in I18N.en && k in I18N['zh-CN'])) fail.push('dynamic key missing: ' + k);
+for (const k of ['grp.antigravity','grp.claude','grp.limits','grp.unknown']) if (!(k in I18N.ko && k in I18N.en && k in I18N['zh-CN'])) fail.push('dynamic key missing: ' + k);
 if (fail.length) { console.error(fail.join('\n')); process.exit(1); }
 console.log('OK_I18N');
 `
@@ -185,8 +185,6 @@ assert(c.formatResetCountdownSeconds(90) === 'Resets in 1m 30s', 'en countdown: 
 assert(c.formatResetCountdownSeconds(0) === 'Reset time reached \u00b7 awaiting update', 'en reached');
 assert(c.formatResetExpiry('2026-10-04T15:05:29') === 'Oct 4, 2026, 3:05:29 PM', 'en expiry: ' + c.formatResetExpiry('2026-10-04T15:05:29'));
 assert(c.tn('live.shown', 1) === 'Showing 1 account' && c.tn('live.shown', 3) === 'Showing 3 accounts', 'en plural');
-assert(c.fleetLabel({ key: 'antigravity_gemini', label: '안티그래비티 · Gemini' }) === 'Antigravity \u00b7 Gemini', 'fleet label localized by key');
-assert(c.fleetLabel({ key: 'claude', label: 'Claude' }) === 'Claude', 'unknown fleet key falls back to server label');
 assert(c.formatNum(1234567) === '1,234,567', 'en number format');
 assert(c.getCanonicalStatus({ status: 'known', windows: [{ name: 'primary', used_percent: 10 }] }).label === 'Active', 'canonical label en');
 assert(c.quotaKindLabel('weekly-opus') === 'Opus \u00b7 Weekly limit', 'quota kind label en');
@@ -202,7 +200,7 @@ assert(c.relativeTime(new Date(Date.now() - 125000)) === '2分钟前', 'zh minut
 assert(c.t('fresh.last', { t: c.t('rel.now') }) === '上次检测：刚刚', 'zh last checked');
 assert(c.t('refresh.allCooldown', { s: 12 }) === '刷新全部（12秒）', 'zh cooldown seconds');
 assert(c.formatResetExpiry('2026-10-04T15:05:29') === '2026年10月4日 15:05:29', 'zh expiry: ' + c.formatResetExpiry('2026-10-04T15:05:29'));
-assert(c.tn('live.shown', 1) === '正在显示1个账号' && c.tn('fleet.count', 1) === '1个账号', 'zh no plural');
+assert(c.tn('live.shown', 1) === '正在显示1个账号' && c.tn('live.shown', 3) === '正在显示3个账号', 'zh no plural');
 assert(c.quotaKindLabel('weekly-opus') === 'Opus \u00b7 周限额' && c.quotaKindLabel('five-hour') === '5 小时限额', 'zh glossary quota labels');
 assert(c.serverText('auth_files_failed', 'x') === '无法获取认证文件列表', 'zh server code');
 c.setLanguage('ko');

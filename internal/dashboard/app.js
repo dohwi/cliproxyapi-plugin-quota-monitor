@@ -204,17 +204,6 @@ var I18N = {
     'filter.resetAria': '쿼터 필터 초기화',
     'all': '전체',
     'all.count': '전체 ({n})',
-    'fleet.aria': '전체 가용률',
-    'fleet.antigravity_gemini': '안티그래비티 · Gemini',
-    'fleet.antigravity_claude': '안티그래비티 · Claude',
-    'fleet.antigravity_4_gemini': 'AGY (4) · Gemini',
-    'fleet.antigravity_4_claude': 'AGY (4) · Claude',
-    'fleet.antigravity_3_8_gemini': 'AGY (3.8) · Gemini',
-    'fleet.antigravity_3_8_claude': 'AGY (3.8) · Claude',
-    'fleet.count': '{n}개 계정',
-    'fleet.chipCount': '{n}개',
-    'fleet.short': '5시간',
-    'fleet.weekly': '주간',
     'accounts.aria': '계정 목록',
     'st.active': '활성',
     'st.pending': '측정 대기',
@@ -319,9 +308,7 @@ var I18N = {
     'q.daily': '일간 제한',
     'q.monthly': '월간 제한',
     'q.apiMonthly': 'API 월간 예산',
-    'fleet.monthly': '월간',
     'grp.mistral': 'Vibe 월간 한도',
-    'fleet.mistral': 'Mistral',
     'q.oauthApps': 'OAuth 앱',
     'q.default': '쿼터',
     'q.locked': '잠금',
@@ -373,18 +360,6 @@ var I18N = {
     'filter.resetAria': 'Reset quota filters',
     'all': 'All',
     'all.count': 'All ({n})',
-    'fleet.aria': 'Overall availability',
-    'fleet.antigravity_gemini': 'Antigravity \u00b7 Gemini',
-    'fleet.antigravity_claude': 'Antigravity \u00b7 Claude',
-    'fleet.antigravity_4_gemini': 'AGY (4) \u00b7 Gemini',
-    'fleet.antigravity_4_claude': 'AGY (4) \u00b7 Claude',
-    'fleet.antigravity_3_8_gemini': 'AGY (3.8) \u00b7 Gemini',
-    'fleet.antigravity_3_8_claude': 'AGY (3.8) \u00b7 Claude',
-    'fleet.count': '{n} accounts',
-    'fleet.count.one': '{n} account',
-    'fleet.chipCount': '{n}',
-    'fleet.short': '5h',
-    'fleet.weekly': '7d',
     'accounts.aria': 'Account list',
     'st.active': 'Active',
     'st.pending': 'Pending',
@@ -489,9 +464,7 @@ var I18N = {
     'q.daily': 'Daily limit',
     'q.monthly': 'Monthly limit',
     'q.apiMonthly': 'API monthly budget',
-    'fleet.monthly': '30d',
     'grp.mistral': 'Vibe monthly allowance',
-    'fleet.mistral': 'Mistral',
     'q.oauthApps': 'OAuth apps',
     'q.default': 'Quota',
     'q.locked': 'Locked',
@@ -544,18 +517,6 @@ var I18N = {
     'filter.resetAria': '重置额度筛选',
     'all': '全部',
     'all.count': '全部（{n}）',
-    'fleet.aria': '整体可用率',
-    'fleet.antigravity_gemini': 'Antigravity \u00b7 Gemini',
-    'fleet.antigravity_claude': 'Antigravity \u00b7 Claude',
-    'fleet.antigravity_4_gemini': 'AGY (4) \u00b7 Gemini',
-    'fleet.antigravity_4_claude': 'AGY (4) \u00b7 Claude',
-    'fleet.antigravity_3_8_gemini': 'AGY (3.8) \u00b7 Gemini',
-    'fleet.antigravity_3_8_claude': 'AGY (3.8) \u00b7 Claude',
-    'fleet.count': '{n}个账号',
-    'fleet.count.one': '{n}个账号',
-    'fleet.chipCount': '{n}个',
-    'fleet.short': '5小时',
-    'fleet.weekly': '周',
     'accounts.aria': '账号列表',
     'st.active': '正常',
     'st.pending': '待检测',
@@ -660,9 +621,7 @@ var I18N = {
     'q.daily': '每日限额',
     'q.monthly': '每月限额',
     'q.apiMonthly': 'API 每月预算',
-    'fleet.monthly': '月',
     'grp.mistral': 'Vibe 每月额度',
-    'fleet.mistral': 'Mistral',
     'q.oauthApps': 'OAuth 应用',
     'q.default': '额度',
     'q.locked': '已锁定',
@@ -697,8 +656,6 @@ var I18N = {
   }
 };
 var currentLang = resolveLang(readLangPref());
-var lastFleetEntries = null;
-var lastFleetAccounts = [];
 
 function t(key, params) {
   var table = I18N[currentLang] || I18N.en;
@@ -859,7 +816,6 @@ function setLanguage(lang) {
   if (LANGS.indexOf(lang) < 0 || lang === currentLang) return;
   currentLang = lang;
   applyStaticI18n();
-  if (lastFleetEntries) renderFleetAvailability(lastFleetEntries);
   if (cachedAccounts.length > 0) {
     populateProviderSegmented(cachedAccounts);
     applyFilters();
@@ -2161,8 +2117,8 @@ function loadDashboard(isInitial) {
         return;
       }
 
-      // Disabled accounts never get cards, counts or filter entries (the fleet
-      // header and overview already exclude them server-side).
+      // Disabled accounts never get cards, counts or filter entries (server-side
+      // availability and overview exclude them too).
       var incomingAccounts = visibleAccounts(data.accounts);
 
       // Empty startup remains atomic. After the first complete snapshot, an
@@ -2184,8 +2140,6 @@ function loadDashboard(isInitial) {
         scheduleNextPoll(POLL_IN_PROGRESS_MS);
         return;
       }
-
-      if (Array.isArray(data.availability)) { lastFleetEntries = data.availability; lastFleetAccounts = incomingAccounts; renderFleetAvailability(data.availability); }
 
       if (data.collection_in_progress === true) {
         var savedRenderState = captureRenderState();
@@ -2318,266 +2272,6 @@ function initFilterControls() {
   if (endpoint) endpoint.addEventListener('change', function() { selectedEndpoint = endpoint.value || 'all'; applyFilters(); });
   if (status) status.addEventListener('change', applyFilters);
   if (reset) reset.addEventListener('click', resetFilters);
-}
-
-// Fleet availability is computed server-side (availability.go) so this header
-// and the Herdr tab bar can never disagree. Always reflects every account,
-// independent of the provider/status filters below.
-// Server labels are shared with the host tab bar and stay untouched; the
-// dashboard localizes known families by key and falls back to the server text.
-function fleetLabel(e) {
-  var rawKey = String((e && e.key) || '');
-  var rawLabel = e && e.label ? String(e.label) : '';
-  // When the server splits a provider into model pools (e.g. "GPT · Pro 200" vs
-  // "GPT · Pro 100"), preserve the server's pool-qualified label.
-  if (rawLabel.indexOf(' · ') !== -1 && (rawKey === 'codex' || rawKey === 'claude' || rawKey.indexOf('_pool_') !== -1)) {
-    return rawLabel;
-  }
-  var key = 'fleet.' + rawKey;
-  var text = t(key);
-  return text !== key ? text : (rawLabel || rawKey);
-}
-function validFleetPercent(v) {
-  var n = parseFiniteNumber(v);
-  return n !== null && n >= 0 && n <= 100 ? n : null;
-}
-function fmtFleetPercent(v) {
-  return String(Math.round(v * 10) / 10) + '%';
-}
-function formatFleetWindows(e) {
-  var s = validFleetPercent(e && e.short_remaining_percent);
-  var w = validFleetPercent(e && e.weekly_remaining_percent);
-  if (s !== null && w !== null) {
-    return t('fleet.short') + ' ' + fmtFleetPercent(s) + ' · ' + t('fleet.weekly') + ' ' + fmtFleetPercent(w);
-  }
-  if (s !== null) return t('fleet.short') + ' ' + fmtFleetPercent(s);
-  if (w !== null) return t('fleet.weekly') + ' ' + fmtFleetPercent(w);
-  return '';
-}
-function formatFleetTiers(tiers) {
-  if (!Array.isArray(tiers) || tiers.length === 0) return '';
-  var parts = [];
-  for (var i = 0; i < tiers.length; i++) {
-    var tr = tiers[i] || {};
-    var rem = validFleetPercent(tr.remaining_percent);
-    if (rem === null) continue;
-    var lbl = String(tr.label || tr.tier || '').trim();
-    if (!lbl) continue;
-    var meta = [];
-    var accCount = Number(tr.accounts);
-    if (isFinite(accCount) && accCount > 0) meta.push(t('fleet.chipCount', { n: Math.round(accCount) }));
-    var winText = formatFleetWindows(tr);
-    if (winText) meta.push(winText);
-    parts.push(lbl + ' ' + fmtFleetPercent(rem) + (meta.length ? ' (' + meta.join(' · ') + ')' : ''));
-  }
-  return parts.join(' · ');
-}
-function extractAgyPoolTag(label) {
-  var m = /^AGY\s*\((.+)\)\s*·/.exec(String(label || ''));
-  return (m && m[1]) ? m[1].trim() : '';
-}
-// Extra summary rows a provider carries beyond its windows: Codex reset and API credits,
-// the Mistral workspace API budget. Built from the same (enabled) accounts as the cards.
-function fleetExtraRows(providerKey, accounts) {
-  var list = (Array.isArray(accounts) ? accounts : []).filter(function(acc) { return acc && getProviderKey(acc.provider) === providerKey; });
-  var rows = [];
-  if (providerKey === 'codex') {
-    var resetTotal = null, balTotal = null, unlimited = false, anyCredits = false;
-    list.forEach(function(acc) {
-      var n = acc.reset_credits ? parseFiniteNumber(acc.reset_credits.available_count) : null;
-      if (n !== null && n >= 0) resetTotal = (resetTotal || 0) + n;
-      var api = acc.api_credits;
-      if (!api) return;
-      if (api.unlimited === true) unlimited = true;
-      var b = parseFiniteNumber(api.balance);
-      if (b !== null) balTotal = (balTotal || 0) + b;
-      if (api.has_credits === true) anyCredits = true;
-    });
-    if (resetTotal !== null) rows.push({ label: t('credit.resetLabel'), text: t('credit.resetCount', { n: formatNum(resetTotal) }), muted: resetTotal === 0 });
-    var apiText = unlimited ? t('credit.unlimited') : balTotal !== null ? t('credit.balance', { n: formatNum(balTotal) }) : anyCredits ? t('credit.available') : null;
-    if (apiText) rows.push({ label: t('credit.api'), text: apiText, muted: !unlimited && balTotal === 0 });
-  } else if (providerKey === 'mistral') {
-    // Pool the money budgets: total used over total allowance, so the chip reads like one big account.
-    var pools = { monthly: null, api: null };
-    list.forEach(function(acc) {
-      (Array.isArray(acc.windows) ? acc.windows : []).forEach(function(w) {
-        var kind = isMistralAPIWindow(w) ? 'api' : (String(w && w.name || '').toLowerCase() === 'monthly' || Number(w && w.window_minutes) === 43200) ? 'monthly' : null;
-        if (!kind) return;
-        var used = parseFiniteNumber(w.budget_used), total = parseFiniteNumber(w.budget_total);
-        var cur = /^[A-Z]{3}$/.test(String(w.currency || '')) ? w.currency : 'USD';
-        var pool = pools[kind] || (pools[kind] = { used: 0, total: 0, currency: cur, pct: [], money: true });
-        if (used !== null && total !== null && total > 0 && cur === pool.currency) { pool.used += used; pool.total += total; }
-        else pool.money = false;
-        var rem = quotaNumber(w);
-        if (rem !== null) pool.pct.push(rem);
-      });
-    });
-    [['monthly', t('fleet.monthly')], ['api', t('q.apiMonthly')]].forEach(function(entry) {
-      var pool = pools[entry[0]];
-      if (!pool) return;
-      var row = { label: entry[1], kind: entry[0] };
-      if (pool.money && pool.total > 0) {
-        row.value = Math.max(0, Math.min(100, (pool.total - pool.used) / pool.total * 100));
-        row.amount = formatBudgetAmount({ budget_used: pool.used, budget_total: pool.total, currency: pool.currency }).replace(/^ · /, '');
-      } else if (pool.pct.length) {
-        row.value = pool.pct.reduce(function(a, b) { return a + b; }, 0) / pool.pct.length;
-      } else return;
-      rows.push(row);
-    });
-  }
-  return rows;
-}
-
-function renderFleetAvailability(entries) {
-  var el = document.getElementById('fleetAvailability');
-  if (!el) return;
-  var list = Array.isArray(entries) ? entries : [];
-  // Each Antigravity pool collapses its Gemini and Claude families into one chip.
-  var agyGroupByKey = {
-    antigravity_gemini: 'agy_full',
-    antigravity_claude: 'agy_full',
-    antigravity_lite_gemini: 'agy_limited',
-    antigravity_lite_claude: 'agy_limited',
-    antigravity_4_gemini: 'AGY (4)',
-    antigravity_4_claude: 'AGY (4)',
-    antigravity_3_8_gemini: 'AGY (3.8)',
-    antigravity_3_8_claude: 'AGY (3.8)'
-  };
-  var agyFamilyName = function(key) {
-    return String(key || '').indexOf('_claude') !== -1 ? 'Claude' : 'Gemini';
-  };
-  var chips = [];
-  var agyChips = {};
-  for (var i = 0; i < list.length; i++) {
-    var e = list[i] || {};
-    var rem = validFleetPercent(e.remaining_percent);
-    if (rem === null) continue;
-    var shortVal = validFleetPercent(e.short_remaining_percent);
-    var weeklyVal = validFleetPercent(e.weekly_remaining_percent);
-    var count = Number(e.accounts) || 0;
-    var winSummary = formatFleetWindows(e);
-    var tierSummary = formatFleetTiers(e.tiers);
-    var entryKey = String(e.key || '');
-    var agyGroup = agyGroupByKey[entryKey];
-    if (!agyGroup && /^antigravity_pool_[a-z0-9]+_(gemini|claude)$/.test(entryKey)) {
-      agyGroup = entryKey.replace(/_(gemini|claude)$/, '');
-    }
-    if (agyGroup) {
-      var agy = agyChips[agyGroup];
-      if (!agy) {
-        var chipLabel = agyGroup;
-        var poolTag = extractAgyPoolTag(e.label);
-        if (agyGroup === 'agy_full') {
-          if (poolTag) {
-            chipLabel = 'AGY · ' + poolTag;
-          } else {
-            chipLabel = (Array.isArray(e.tiers) && e.tiers.length === 1 && e.tiers[0] && e.tiers[0].label)
-              ? ('AGY · ' + String(e.tiers[0].label))
-              : 'AGY';
-          }
-        } else if (agyGroup === 'agy_limited') {
-          if (poolTag) {
-            chipLabel = 'AGY · ' + poolTag;
-          } else {
-            chipLabel = (Array.isArray(e.tiers) && e.tiers.length === 1 && e.tiers[0] && e.tiers[0].label)
-              ? ('AGY · ' + String(e.tiers[0].label))
-              : 'AGY · Trial/Free';
-          }
-        } else if (agyGroup.indexOf('antigravity_pool_') === 0) {
-          if (poolTag) {
-            chipLabel = 'AGY · ' + poolTag;
-          } else if (Array.isArray(e.tiers) && e.tiers.length === 1 && e.tiers[0] && e.tiers[0].label) {
-            chipLabel = 'AGY · ' + String(e.tiers[0].label);
-          } else {
-            chipLabel = 'AGY';
-          }
-        }
-        var isAgLiteChip = agyGroup === 'agy_limited' || agyGroup === 'AGY (3.8)' || String(e.short || '').toUpperCase() === 'AGT' || /\b(trial|free)\b/i.test(chipLabel);
-        agy = { label: chipLabel, provider: 'antigravity', iconClass: isAgLiteChip ? ' fleet-chip-icon-ag-lite' : ' fleet-chip-icon-ag-full', title: '', families: [], accounts: 0, multiFamily: true };
-        agyChips[agyGroup] = agy;
-        chips.push(agy);
-      }
-      agy.families.push({ name: agyFamilyName(entryKey), rem: rem, shortVal: shortVal, weeklyVal: weeklyVal });
-      agy.accounts = Math.max(agy.accounts, count);
-      var detailParts = [];
-      if (winSummary) detailParts.push(winSummary);
-      if (tierSummary) detailParts.push(tierSummary);
-      var piece = fleetLabel(e) + ' ' + fmtFleetPercent(rem) + (detailParts.length ? ' (' + detailParts.join(' · ') + ')' : '');
-      agy.title += (agy.title ? ' / ' : '') + piece;
-      continue;
-    }
-    var baseTitle = fleetLabel(e) + ' ' + fmtFleetPercent(rem);
-    if (winSummary) baseTitle += ' (' + winSummary + ')';
-    baseTitle += ' · ' + tn('fleet.count', count);
-    if (tierSummary) baseTitle += ' (' + tierSummary + ')';
-    chips.push({
-      label: fleetLabel(e),
-      provider: entryKey.replace(/_pool_.*$/, ''),
-      title: baseTitle,
-      rem: rem,
-      shortVal: shortVal,
-      weeklyVal: weeklyVal,
-      accounts: count,
-      multiFamily: false
-    });
-  }
-  if (el.classList && typeof el.classList.toggle === 'function') el.classList.toggle('is-grid', chips.length > 4);
-  var renderMetricRow = function(label, val, amount) {
-    var tone = remainingTone(val);
-    return '<div class="fleet-metric">' +
-      (label ? '<span class="fleet-metric-key">' + esc(label) + '</span>' : '') +
-      (amount ? '<span class="fleet-metric-amount">' + esc(amount) + '</span>' : '') +
-      '<span class="fleet-chip-value" style="color:' + tone + '">' + esc(fmtFleetPercent(val)) + '</span></div>';
-  };
-  var html = '';
-  for (var k = 0; k < chips.length; k++) {
-    var c = chips[k];
-    var body = '';
-    if (c.multiFamily) {
-      var rows = '';
-      for (var f = 0; f < c.families.length; f++) {
-        var fam = c.families[f];
-        var hasWin = fam.shortVal !== null || fam.weeklyVal !== null;
-        if (hasWin) {
-          var sCell = fam.shortVal !== null
-            ? '<span class="fleet-win-cell"><span class="fleet-win-tag">' + esc(t('fleet.short')) + '</span><span class="fleet-chip-value" style="color:' + remainingTone(fam.shortVal) + '">' + esc(fmtFleetPercent(fam.shortVal)) + '</span></span>'
-            : '<span class="fleet-win-cell"></span>';
-          var wCell = fam.weeklyVal !== null
-            ? '<span class="fleet-win-cell"><span class="fleet-win-tag">' + esc(t('fleet.weekly')) + '</span><span class="fleet-chip-value" style="color:' + remainingTone(fam.weeklyVal) + '">' + esc(fmtFleetPercent(fam.weeklyVal)) + '</span></span>'
-            : '<span class="fleet-win-cell"></span>';
-          rows += '<div class="fleet-family-row"><span class="fleet-family-name">' + esc(fam.name) + '</span>' + sCell + wCell + '</div>';
-        } else {
-          rows += '<div class="fleet-family-row is-single"><span class="fleet-family-name">' + esc(fam.name) + '</span>' +
-            '<span class="fleet-chip-value" style="color:' + remainingTone(fam.rem) + '">' + esc(fmtFleetPercent(fam.rem)) + '</span></div>';
-        }
-      }
-      body = '<div class="fleet-chip-rows fleet-chip-matrix">' + rows + '</div>';
-    } else {
-      var mRows = '';
-      var extras = fleetExtraRows(getProviderKey(c.provider), lastFleetAccounts);
-      var hasMonthlyExtra = extras.some(function(ex) { return ex.kind === 'monthly'; });
-      if (hasMonthlyExtra) {
-        // Mistral: the pooled monthly row below replaces the plain percentage.
-      } else if (c.shortVal !== null || c.weeklyVal !== null) {
-        if (c.shortVal !== null) mRows += renderMetricRow(t('fleet.short'), c.shortVal);
-        if (c.weeklyVal !== null) mRows += renderMetricRow(t('fleet.weekly'), c.weeklyVal);
-      } else {
-        mRows += renderMetricRow(getProviderKey(c.provider) === 'mistral' ? t('fleet.monthly') : '', c.rem);
-      }
-      for (var x = 0; x < extras.length; x++) {
-        var ex = extras[x];
-        if (ex.value !== undefined) { mRows += renderMetricRow(ex.label, ex.value, ex.amount); continue; }
-        mRows += '<div class="fleet-metric"><span class="fleet-metric-key">' + esc(ex.label) + '</span>' +
-          '<span class="fleet-chip-value' + (ex.muted ? ' is-muted' : '') + '">' + esc(ex.text) + '</span></div>';
-      }
-      body = '<div class="fleet-chip-rows">' + mRows + '</div>';
-    }
-    html += '<li class="fleet-chip" title="' + esc(c.title + (c.multiFamily ? ' · ' + tn('fleet.count', c.accounts) : '')) + '">' +
-      '<div class="fleet-chip-head"><span class="fleet-chip-label"><span class="fleet-chip-icon' + (c.iconClass || '') + '" aria-hidden="true">' + providerIcon(c.provider, 16) + '</span><span class="fleet-chip-name">' + esc(c.label) + '</span></span>' +
-      '<span class="fleet-chip-count">' + esc(t('fleet.chipCount', { n: c.accounts })) + '</span></div>' +
-      body + '</li>';
-  }
-  el.innerHTML = html;
 }
 
 // Endpoint UI is only useful when accounts actually span more than one
