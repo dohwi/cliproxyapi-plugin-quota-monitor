@@ -211,6 +211,14 @@ assert.strictEqual(agFreeCard.getAttribute('data-plan-type'), 'free');
 assert(findProvHTML(agFreeCard).includes('Antigravity') && findProvHTML(agFreeCard).includes('Free'), 'AG free badge: ' + findProvHTML(agFreeCard));
 assert(findProvClass(agFreeCard).includes('badge-provider-antigravity-38'), 'AG free should use secondary color');
 
+const codexPro200Card = byId.accountsList.children[5];
+assert.strictEqual(codexPro200Card.getAttribute('data-plan-type'), 'pro_200');
+assert(findProvHTML(codexPro200Card).includes('Pro 200'), 'Codex Pro 200 badge: ' + findProvHTML(codexPro200Card));
+assert.strictEqual(ctx.formatPlanLabel('codex', 'pro_200'), 'Pro 200');
+assert.strictEqual(ctx.formatPlanLabel('codex', 'promax'), 'Pro 500');
+assert.strictEqual(ctx.formatPlanLabel('codex', 'prolite'), 'Pro 100');
+assert.strictEqual(ctx.formatPlanLabel('claude', 'pro'), 'Pro');
+
 const codexPro100Card = byId.accountsList.children[6];
 assert.strictEqual(codexPro100Card.getAttribute('data-plan-type'), 'pro_100');
 assert(findProvHTML(codexPro100Card).includes('Codex') && findProvHTML(codexPro100Card).includes('Pro 100'), 'Codex Pro 100 badge: ' + findProvHTML(codexPro100Card));

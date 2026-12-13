@@ -40,24 +40,22 @@ func tierRank(provider, plan string) int {
 			return 0
 		case "pro_200":
 			return 1
-		case "pro":
-			return 2
 		case "pro_100":
-			return 3
+			return 2
 		case "enterprise":
-			return 4
+			return 3
 		case "team":
-			return 5
+			return 4
 		case "edu":
-			return 6
+			return 5
 		case "plus":
-			return 7
+			return 6
 		case "k12":
-			return 8
+			return 7
 		case "go":
-			return 9
+			return 8
 		case "free":
-			return 10
+			return 9
 		default:
 			return 99
 		}

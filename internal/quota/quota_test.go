@@ -424,8 +424,8 @@ func TestMultiWindowAndSignals(t *testing.T) {
 		t.Fatalf("expected 1 result, got %d", len(res))
 	}
 	acc := res[0]
-	if acc.PlanType != "pro" {
-		t.Errorf("expected plan_type pro, got %s", acc.PlanType)
+	if acc.PlanType != "pro_200" {
+		t.Errorf("expected plan_type pro_200, got %s", acc.PlanType)
 	}
 	if acc.ActiveLimit != "primary" {
 		t.Errorf("expected active_limit primary, got %s", acc.ActiveLimit)

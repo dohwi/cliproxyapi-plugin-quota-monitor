@@ -19,7 +19,7 @@ func TestCodexPlanVariantsNormalizeWithoutOrganizationGuessing(t *testing.T) {
 		{"subscription tier", `{"subscription":{"tier":"team"}}`, "team"},
 		{"organization subscription", `{"organization":{"id":"org-fixture","subscription":{"plan":"chatgpt_business"}}}`, "team"},
 		{"workspace explicit type", `{"workspace":{"id":"ws-fixture","type":"TEAM"}}`, "team"},
-		{"plural workspace", `{"workspaces":[{"id":"ws-fixture","plan_type":"pro"}]}`, "pro"},
+		{"plural workspace", `{"workspaces":[{"id":"ws-fixture","plan_type":"pro"}]}`, "pro_200"},
 		{"organization only", `{"organization":{"id":"org-fixture","name":"Team Alpha","role":"member"}}`, ""},
 		{"workspace only", `{"workspace":{"id":"ws-fixture","name":"team","role":"owner"}}`, ""},
 		{"unrelated type", `{"type":"team","provider":"codex"}`, ""},
@@ -46,7 +46,7 @@ func TestPassiveCodexTeamPlanVariantsAndPrecedence(t *testing.T) {
 	if err != nil || len(accounts) != 4 {
 		t.Fatalf("accounts=%#v err=%v", accounts, err)
 	}
-	want := []string{"team", "team", "", "pro"}
+	want := []string{"team", "team", "", "pro_200"}
 	for i := range want {
 		if accounts[i].PlanType != want[i] {
 			t.Errorf("account %d plan=%q want=%q", i, accounts[i].PlanType, want[i])
@@ -75,7 +75,7 @@ func TestPassiveCodexTeamFilenameRequiresVerifiedResolver(t *testing.T) {
 func TestNormalizeCodexPlanTypePreservesExistingLabels(t *testing.T) {
 	for raw, want := range map[string]string{
 		"Plus": "plus", "CHATGPT_TEAM": "team", "business": "team",
-		"Free": "free", "Pro": "pro", "k-12": "k12",
+		"Free": "free", "Pro": "pro_200", "k-12": "k12",
 	} {
 		if got := NormalizeCodexPlanType(raw); got != want {
 			t.Errorf("NormalizeCodexPlanType(%q)=%q want=%q", raw, got, want)
