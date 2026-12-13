@@ -37,8 +37,8 @@ func TestDashboardCSPHashesEveryInlineScript(t *testing.T) {
 		}
 		// Parse the page independently of the production helper.
 		bodies := regexp.MustCompile(`(?s)<script\b[^>]*>(.*?)</script>`).FindAllStringSubmatch(page, -1)
-		if len(bodies) < 3 {
-			t.Fatalf("%s: expected the app, select and motion scripts, got %d", path, len(bodies))
+		if len(bodies) != 2 {
+			t.Fatalf("%s: expected only the app and select scripts, got %d", path, len(bodies))
 		}
 		allowed := strings.Fields(strings.TrimPrefix(scriptSrc, "script-src "))
 		if len(allowed) != len(bodies) {

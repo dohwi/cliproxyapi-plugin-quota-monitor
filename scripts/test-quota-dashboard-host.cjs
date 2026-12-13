@@ -107,6 +107,16 @@ const clipped = f => f.evaluate(() => {
         assert.match(await frame.locator('#staleNoticeText').innerText(), /无法获取认证文件列表/, 'reason code translated (zh-CN)');
         assert.match(await frame.locator('.account-card').first().innerText(), /后重置/, 'countdown in Chinese');
       }
+      if (signedIn) {
+        const retained = await frame.evaluate(() => {
+          const cards = () => Array.from(document.querySelectorAll('.account-card'));
+          const before = cards();
+          document.querySelector('#resetFiltersBtn').click();
+          const after = cards();
+          return before.length > 1 && before.length === after.length && before.every((el, i) => el === after[i]);
+        });
+        assert.ok(retained, 'resetting unchanged filters must preserve account nodes');
+      }
       // 2) Console switches to Korean live.
       await setConsoleLang(tab, 'ko');
       await waitLang(frame, 'ko');

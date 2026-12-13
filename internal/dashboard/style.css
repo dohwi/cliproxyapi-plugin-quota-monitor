@@ -744,7 +744,7 @@
     border: 1px solid var(--lm-line);
     box-shadow: 0 12px 32px var(--lm-shadow), 0 2px 6px var(--lm-shadow);
     font: inherit; font-size: 13px; line-height: 20px;
-    animation: lang-menu-in var(--motion-normal) ease-out;
+    animation: lang-menu-in var(--motion-normal) var(--motion-ease);
   }
   @keyframes lang-menu-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .lang-menu { animation: none; } }

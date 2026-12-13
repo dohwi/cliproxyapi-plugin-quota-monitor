@@ -29,17 +29,14 @@
 </style>
 <style data-dohwi-motion="material">
   /* Motion: 80-120ms ease-out, transform and opacity only. No spring, no scale-down press, no ripple. */
-  :root { --motion-fast: 80ms; --motion-normal: 100ms; --motion-slow: 120ms; --motion-ease: ease-out; }
+  :root { --motion-fast: 80ms; --motion-normal: 100ms; --motion-slow: 120ms; --motion-ease: cubic-bezier(.2, .7, .3, 1); }
   @media (prefers-reduced-motion: no-preference) {
-    .is-entering { animation: ui-content-in var(--motion-slow) var(--motion-ease) both; }
     .ui-select-content { transform-origin: top center; animation: ui-popup-in var(--motion-normal) var(--motion-ease); }
     .ui-select-content[data-side='top'] { transform-origin: bottom center; --popup-y: 4px; }
     .ui-select-content[data-side='bottom'] { --popup-y: -4px; }
     .compact-select-wrap::after { transition: transform var(--motion-normal) var(--motion-ease); }
     .compact-select-wrap:has(.ui-select-trigger[aria-expanded='true'])::after { transform: translateY(-35%) rotate(225deg); }
-    @keyframes ui-content-in { from { opacity: 0; transform: translate(0, 2px); } to { opacity: 1; transform: translate(0, 0); } }
     @keyframes ui-popup-in { from { opacity: 0; transform: translate(0, var(--popup-y, -4px)); } to { opacity: 1; transform: translate(0, 0); } }
-    .account-card.is-entering { will-change: transform, opacity; }
   }
 </style>
 </head>
@@ -275,39 +272,6 @@
   Array.prototype.forEach.call(document.querySelectorAll('.compact-select-wrap > select.compact-select'), enhance);
 })();
 </script>
-<script data-dohwi-motion="material">
-(function() {
-  var root = document.documentElement;
-  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-  function motionOn() { return !reduced.matches && !document.hidden; }
 
-  // Batch writes: no forced layout per card, even with a long account list.
-  window.motionEnter = function(nodes) {
-    if (!motionOn()) return;
-    Array.prototype.forEach.call(nodes, function(node) {
-      if (!node || node.classList.contains('is-entering')) return;
-      function done(event) {
-        if (event.target !== node || event.animationName !== 'ui-content-in') return;
-        node.classList.remove('is-entering');
-        node.removeEventListener('animationend', done);
-        node.removeEventListener('animationcancel', done);
-      }
-      node.addEventListener('animationend', done);
-      node.addEventListener('animationcancel', done);
-      node.classList.add('is-entering');
-    });
-  };
-  var enterNext = true;
-  document.addEventListener('change', function(event) { if (event.target && event.target.id && /Filter$/.test(event.target.id)) enterNext = true; }, true);
-  document.addEventListener('click', function(event) { if (event.target.closest && event.target.closest('#resetFiltersBtn')) enterNext = true; }, true);
-  window.motionConsumeEnter = function() {
-    if (!enterNext) return;
-    var cards = document.querySelectorAll('#accountsList > .account-card');
-    if (!cards.length) return;
-    enterNext = false;
-    window.motionEnter(cards);
-  };
-})();
-</script>
 </body>
 </html>

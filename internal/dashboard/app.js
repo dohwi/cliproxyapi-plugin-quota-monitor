@@ -1,4 +1,5 @@
 var cachedAccounts = [];
+var accountCards = new Map();
 var pollTimer = null;
 var isFetching = false;
 // A GET begun before a manual refresh finishes must never publish afterward.
@@ -58,6 +59,7 @@ function readHostKey() {
 function authError() { var err = new Error('auth'); err.authRequired = true; return err; }
 function noteKeyAccepted() { if (!keyVerified) { keyVerified = true; writeStoredKey(mgmtKey); var typed = document.getElementById('authKeyInput'); if (typed) typed.value = ''; } }
 function showAuthGate(messageKey) {
+  accountCards.clear();
   if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
   snapshotEpoch++;
   isFetching = false;
@@ -1886,7 +1888,8 @@ function updateAccountRefreshButtons() {
   });
   document.querySelectorAll('[data-refresh-status]').forEach(function(el) {
     var state = accountRefreshState[el.getAttribute('data-refresh-status')];
-    el.textContent = state ? state.message : '';
+    var message = state ? state.message : '';
+    if (el.textContent !== message) el.textContent = message;
   });
   if (ticking) accountRefreshButtonTimer = setTimeout(updateAccountRefreshButtons, 1000);
 }
@@ -2206,7 +2209,7 @@ function quotaTone(before, after, inverse) { var a=Number(before),b=Number(after
 function diffQuotaSnapshots(previous, accounts) { if(!previous)return {};var changed={},next=buildQuotaSnapshot(accounts),keys=quotaAccountKeys(accounts);keys.forEach(function(key){var old=previous[key],now=next[key];if(!old||!now)return;var fields={};if(old.observed_at!==now.observed_at&&now.observed_at)fields.sync='flash-sync';if(old.availability!==now.availability)fields.availability='flash-neutral';if(old.locked!==now.locked)fields.lock=now.locked?'flash-danger':'flash-good';Object.keys(old.windows).forEach(function(windowKey){var before=old.windows[windowKey],after=now.windows[windowKey];if(!after||before[0]!==after[0])fields['window:'+windowKey]=quotaTone(before[0],after&&after[0],false);if(after&&before[1]!==after[1])fields['reset:'+windowKey]='flash-neutral';});old.credits.forEach(function(v,i){if(v!==now.credits[i])fields['credit:'+i]=quotaTone(v,now.credits[i],false);});if(Object.keys(fields).length)changed[key]=fields;});return changed; }
 function applyValueFlash(el, tone, label) { if(!el||!tone||!el.classList)return;var tones=['flash-good','flash-bad','flash-danger','flash-neutral'];if(el._flashTimer)clearTimeout(el._flashTimer);tones.forEach(function(c){el.classList.remove(c);});el.classList.remove('value-flash');var aria=el.getAttribute('aria-label'),title=el.getAttribute('title');el.classList.add('value-flash',tone);el.setAttribute('title',label||t('flash.default'));el.setAttribute('aria-label',(aria||el.textContent||'')+t('flash.aria'));el._flashTimer=setTimeout(function(){el.classList.remove('value-flash');tones.forEach(function(c){el.classList.remove(c);});if(title===null)el.removeAttribute('title');else el.setAttribute('title',title);if(aria===null)el.removeAttribute('aria-label');else el.setAttribute('aria-label',aria);el._flashTimer=null;},1000); }
 function strongestQuotaTone(changes) { var rank={'flash-sync':0,'flash-neutral':1,'flash-good':2,'flash-bad':3,'flash-danger':4},best='flash-sync';Object.keys(changes||{}).forEach(function(key){var tone=changes[key];if((rank[tone]||0)>(rank[best]||0))best=tone;});return best; }
-function applyCardPulse(card, tone) { if(!card||!tone||!card.classList)return;var tones=['flash-sync','flash-good','flash-bad','flash-danger','flash-neutral'];if(card._cardPulseTimer)clearTimeout(card._cardPulseTimer);tones.forEach(function(c){card.classList.remove(c);});card.classList.remove('card-pulse');void card.offsetWidth;card.classList.add('card-pulse',tone);card._cardPulseTimer=setTimeout(function(){card.classList.remove('card-pulse');tones.forEach(function(c){card.classList.remove(c);});card._cardPulseTimer=null;},1400); }
+function applyCardPulse(card, tone) { if(!card||!tone||!card.classList)return;var tones=['flash-sync','flash-good','flash-bad','flash-danger','flash-neutral'];if(card._cardPulseTimer)clearTimeout(card._cardPulseTimer);tones.forEach(function(c){card.classList.remove(c);});card.classList.remove('card-pulse');card.classList.add('card-pulse',tone);card._cardPulseTimer=setTimeout(function(){card.classList.remove('card-pulse');tones.forEach(function(c){card.classList.remove(c);});card._cardPulseTimer=null;},1400); }
 function decorateQuotaChanges(card, accountKey) { var changes=pendingQuotaChanges&&pendingQuotaChanges[String(accountKey)];if(!changes)return;applyCardPulse(card,strongestQuotaTone(changes));applyValueFlash(card.querySelector('.quota-lock-state'),changes.lock,t('flash.lock'));card.querySelectorAll('.ag-family-lock').forEach(function(el){applyValueFlash(el,changes.lock,t('flash.lock'));});var seen={};card.querySelectorAll('[data-window-name]').forEach(function(el){var base=el.getAttribute('data-window-name'),n=seen[base]||0;if(el.getAttribute('data-window-role')==='value'){seen[base]=n+1;}var key=base+'#'+n;applyValueFlash(el,changes[el.getAttribute('data-window-role')+':'+key],el.getAttribute('data-window-role')==='reset'?t('flash.reset'):t('flash.quota'));});if(Object.keys(changes).some(function(k){return k.indexOf('credit:')===0;}))applyValueFlash(card.querySelector('.credit-summary'),'flash-neutral',t('flash.credit')); }
 
 function populateProviderSegmented(accounts) {
@@ -2351,7 +2354,6 @@ function applyFilters() {
   filtered = filterAccountsByEndpoint(filtered, selectedEndpoint);
   filtered = sortAccountsByEndpoint(filtered);
   renderAccounts(filtered);
-  if (typeof window !== 'undefined' && window.motionConsumeEnter) window.motionConsumeEnter();
 }
 
 function quotaNumber(w) {
@@ -2705,6 +2707,17 @@ function alignAccountGrid() {
   grid.style.setProperty('grid-template-columns', 'repeat(' + columns + ', minmax(0, 1fr))');
 }
 
+// Include the displayed clock values so a tick only invalidates affected cards.
+function cardFingerprint(acc, multipleEndpoints, canon) {
+  var observed = getAccountObservedTime(acc);
+  var age = observed ? Math.floor((Date.now() - observed.getTime()) / 1000) : 0;
+  var resets = (Array.isArray(acc.windows) ? acc.windows : []).map(function(w) {
+    return w && w.reset_at ? formatResetCountdownSeconds(resetSeconds(w)) : null;
+  });
+  return JSON.stringify([currentLang, multipleEndpoints, acc, canon.key,
+    relativeTime(observed), age >= 900, age >= 2700, resets]);
+}
+
 function renderAccounts(accounts) {
   var container = document.getElementById('accountsList');
   if (!container) return;
@@ -2719,10 +2732,12 @@ function renderAccounts(accounts) {
 
   var liveEl = document.getElementById('accountStatusLive');
   if (liveEl) {
-    liveEl.textContent = tn('live.shown', accounts ? accounts.length : 0);
+    var shown = tn('live.shown', accounts ? accounts.length : 0);
+    if (liveEl.textContent !== shown) liveEl.textContent = shown;
   }
 
   if (!accounts || accounts.length === 0) {
+    if (!cachedAccounts.length) accountCards.clear();
     var emptyCard = document.createElement('div');
     emptyCard.className = 'card text-empty';
     emptyCard.style.textAlign = 'center';
@@ -2738,12 +2753,25 @@ function renderAccounts(accounts) {
     return;
   }
 
-  var frag = document.createDocumentFragment ? document.createDocumentFragment() : null;
+  // Use the original snapshot order for duplicate keys, even after sorting/filtering.
+  var source = cachedAccounts.length ? cachedAccounts : accounts;
+  var keys = quotaAccountKeys(source), byAccount = new Map();
+  source.forEach(function(account, index) { byAccount.set(account, keys[index]); });
+  var activeKeys = new Set(keys);
+  accountCards.forEach(function(value, key) { if (!activeKeys.has(key)) accountCards.delete(key); });
+  var multipleEndpoints = hasMultipleEndpoints();
   var nodes = [];
 
   for (var i = 0; i < accounts.length; i++) {
     var acc = accounts[i] || {};
+    var key = byAccount.get(acc);
     var canon = getCanonicalStatus(acc);
+    var fingerprint = cardFingerprint(acc, multipleEndpoints, canon);
+    var entry = accountCards.get(key);
+    if (entry && entry.fingerprint === fingerprint && !(pendingQuotaChanges && pendingQuotaChanges[key])) {
+      nodes.push(entry.card);
+      continue;
+    }
     var windows = displayedQuotaWindows(acc);
     var pKey = getProviderKey(acc.provider);
     var isCurrent = acc.current_account === true && acc.current_kind === 'recent' && acc.current_reason === 'recent_usage';
@@ -2807,7 +2835,7 @@ function renderAccounts(accounts) {
     aliasEl.title = labelText;
     iden.appendChild(aliasEl);
 
-    if (hasMultipleEndpoints()) {
+    if (multipleEndpoints) {
       var endpointKey = normalizeEndpoint(acc.endpoint);
       var endpointEl = document.createElement('span');
       endpointEl.className = 'badge-endpoint badge-endpoint-' + endpointKey;
@@ -2902,19 +2930,24 @@ function renderAccounts(accounts) {
       }
     }
 
-    decorateQuotaChanges(card, quotaAccountKeys(cachedAccounts)[i]);
+    decorateQuotaChanges(card, key);
+    if (key !== undefined) accountCards.set(key, { fingerprint: fingerprint, card: card });
     nodes.push(card);
-    if (frag) frag.appendChild(card);
   }
 
-  if (frag && container.replaceChildren) {
-    container.replaceChildren(frag);
-  } else if (frag) {
-    container.innerHTML = '';
-    container.appendChild(frag);
+  // Leave matching nodes (and their keyboard focus) in place. Remove filtered
+  // nodes before ordering the rest so narrowing a list does not move every card.
+  if (container.insertBefore && container.children) {
+    var wanted = new Set(nodes);
+    Array.from(container.children).forEach(function(child) {
+      if (!wanted.has(child)) child.remove();
+    });
+    nodes.forEach(function(node, index) {
+      if (container.children[index] !== node) container.insertBefore(node, container.children[index] || null);
+    });
   } else {
     container.innerHTML = '';
-    for (var n = 0; n < nodes.length; n++) container.appendChild(nodes[n]);
+    nodes.forEach(function(node) { container.appendChild(node); });
   }
 
   updateAccountRefreshButtons();
