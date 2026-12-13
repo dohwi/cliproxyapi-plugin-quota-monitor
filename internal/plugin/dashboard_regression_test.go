@@ -1208,7 +1208,7 @@ func TestDashboardCompactFilterAndNoVisualShadows(t *testing.T) {
 		}
 	}
 	for _, required := range []string{
-		"--filter-control-height: 32px;", "--filter-control-radius: 6px;", "--filter-control-border: var(--border);",
+		"--filter-control-height: 38px;", "--filter-control-radius: 8px;", "--filter-control-border: var(--border);",
 		"--filter-control-focus: var(--ctl);", "--filter-label-color: var(--muted);", "--filter-gap: 8px;",
 		`id="providerFilter" class="compact-select"`, `id="endpointFilter" class="compact-select"`, `id="statusFilter" class="compact-select"`,
 		`id="resetFiltersBtn"`, "appearance: none;", "outline: 2px solid var(--ctl);", "@media (max-width: 359px)",

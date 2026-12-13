@@ -28,8 +28,8 @@
   @media (prefers-reduced-motion: reduce) { .ui-select-content { animation: none; } }
 </style>
 <style data-dohwi-motion="material">
-  /* Motion: 120-180ms ease-out, transform and opacity only. No spring, no scale-down press, no ripple. */
-  :root { --motion-fast: 120ms; --motion-normal: 160ms; --motion-slow: 180ms; --motion-ease: ease-out; }
+  /* Motion: 140-180ms ease-out, transform and opacity only. No spring, no scale-down press, no ripple. */
+  :root { --motion-fast: 140ms; --motion-normal: 160ms; --motion-slow: 180ms; --motion-ease: ease-out; }
   @media (prefers-reduced-motion: no-preference) {
     .is-entering { animation: ui-content-in var(--motion-slow) var(--motion-ease) both; animation-delay: var(--enter-delay, 0ms); }
     .ui-select-content { transform-origin: top center; animation: ui-popup-in var(--motion-normal) var(--motion-ease); }
@@ -281,17 +281,22 @@
   var reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   function motionOn() { return !reduced.matches && !document.hidden; }
 
-  /* ---- Staggered entrance for freshly rendered panels ---- */
+  // Batch writes: no forced layout per card, even with a long account list.
   window.motionEnter = function(nodes) {
     if (!motionOn()) return;
     Array.prototype.forEach.call(nodes, function(node, index) {
-      if (!node || !node.classList) return;
-      node.style.setProperty('--enter-delay', Math.min(index, 4) * 20 + 'ms');
-      node.classList.remove('is-entering');
-      void node.offsetWidth;
-      node.classList.add('is-entering');
-      var done = function() { node.classList.remove('is-entering'); node.style.removeProperty('--enter-delay'); node.removeEventListener('animationend', done); };
+      if (!node || node.classList.contains('is-entering')) return;
+      function done(event) {
+        if (event.target !== node || event.animationName !== 'ui-content-in') return;
+        node.classList.remove('is-entering');
+        node.style.removeProperty('--enter-delay');
+        node.removeEventListener('animationend', done);
+        node.removeEventListener('animationcancel', done);
+      }
       node.addEventListener('animationend', done);
+      node.addEventListener('animationcancel', done);
+      node.style.setProperty('--enter-delay', Math.min(index, 4) * 20 + 'ms');
+      node.classList.add('is-entering');
     });
   };
   var enterNext = true;
