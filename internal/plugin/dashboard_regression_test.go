@@ -35,7 +35,7 @@ func TestDashboardRegressionTokens(t *testing.T) {
 	}
 
 	// Verify aria-live is removed from accountsList container
-	if strings.Contains(dashboard.HTML, `id="accountsList" class="cards-grid" role="region" aria-label="계정 목록" aria-live=`) {
+	if strings.Contains(dashboard.HTML, `id="accountsList" class="cards-grid" role="region" aria-label="계정별 남은 쿼터" aria-live=`) {
 		t.Error("accountsList container must not retain aria-live attribute")
 	}
 
@@ -69,8 +69,8 @@ func TestDashboardRegressionTokens(t *testing.T) {
 // TestRegressionDashboardHTMLFeatures verifies all standard Dashboard HTML features.
 func TestRegressionDashboardHTMLFeatures(t *testing.T) {
 	for _, required := range []string{
-		"<title>Remaining quota by account</title>",
-		`<h1 data-i18n="page.heading">계정 쿼터</h1>`,
+		"<title>Quota Monitor</title>",
+		`<h1>Quota Monitor</h1>`,
 		"전체",
 		"Active",
 		"providerFilter",

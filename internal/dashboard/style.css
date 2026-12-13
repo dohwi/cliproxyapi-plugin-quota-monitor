@@ -405,11 +405,14 @@
   @media (min-width: 560px) and (max-width: 767px) {
     .cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  @media (max-width: 359px) {
-    .page-heading-brand { gap: 8px; }
+  @media (max-width: 429px) {
+    .page-heading, .page-heading-brand { gap: 8px; }
     .page-heading-actions { gap: 4px; }
     .page-logo { width: 32px; height: 32px; }
     .page-heading h1 { font-size: 18px; }
+  }
+  @media (max-width: 359px) {
+    .page-heading h1 { font-size: 16px; line-height: 20px; }
     .dashboard-control-panel { padding-right: 8px; padding-left: 8px; }
   }
 

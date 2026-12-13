@@ -135,7 +135,7 @@ function makeCtx(stored, navLangs) {
     navigator: navLangs ? { languages: navLangs, language: navLangs[0] } : undefined,
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = v; } },
     document: {
-      title: '', documentElement: root, hidden: false,
+      title: 'Quota Monitor', documentElement: root, hidden: false,
       getElementById: el, addEventListener() {},
       querySelectorAll() { return []; }, querySelector() { return null; },
       createElement(tag) { return el('__n' + Math.random()); },
@@ -179,7 +179,7 @@ c.setLanguage('en');
 assert(c.currentLang === 'en', 'setLanguage shows en');
 assert(r.store.cpa_plugin_language === 'ko', 'setLanguage never writes the preference (the menu does)');
 assert(r.root.attrs.lang === 'en', 'html lang follows language');
-assert(c.document.title === 'Remaining quota by account', 'document title translated');
+assert(c.document.title === 'Quota Monitor', 'product title unchanged');
 assert(c.humanizeSeconds(3700) === '1h 1m', 'en duration: ' + c.humanizeSeconds(3700));
 assert(c.formatResetCountdownSeconds(90) === 'Resets in 1m 30s', 'en countdown: ' + c.formatResetCountdownSeconds(90));
 assert(c.formatResetCountdownSeconds(0) === 'Reset time reached \u00b7 awaiting update', 'en reached');
@@ -190,7 +190,7 @@ assert(c.getCanonicalStatus({ status: 'known', windows: [{ name: 'primary', used
 assert(c.quotaKindLabel('weekly-opus') === 'Opus \u00b7 Weekly limit', 'quota kind label en');
 // Simplified Chinese: natural durations without spaces, 刚刚, Chinese dates.
 c.setLanguage('zh-CN');
-assert(r.root.attrs.lang === 'zh-CN' && c.document.title === '各账号剩余额度', 'zh-CN lang/title');
+assert(r.root.attrs.lang === 'zh-CN' && c.document.title === 'Quota Monitor', 'zh-CN lang/title');
 assert(c.humanizeSeconds(10740) === '2小时59分钟', 'zh duration: ' + c.humanizeSeconds(10740));
 assert(c.formatResetCountdownSeconds(10740) === '2小时59分钟后重置', 'zh countdown: ' + c.formatResetCountdownSeconds(10740));
 assert(c.formatResetCountdownSeconds(90061) === '1天1小时后重置', 'zh days: ' + c.formatResetCountdownSeconds(90061));

@@ -187,8 +187,6 @@ function intlLocale(lang) { return lang === 'ko' ? 'ko-KR' : lang === 'zh-CN' ? 
 var THEME_KEY = 'cpa_plugin_theme';
 var I18N = {
   ko: {
-    'page.title': '계정별 남은 쿼터',
-    'page.heading': '계정 쿼터',
     'lang.menu': '언어',
     'lang.auto': 'CLIProxyAPI 설정 따르기',
     'unconfigured': '관리 키를 확인하는 중입니다. 이 페이지에서 관리 키로 로그인하면 자동으로 설정됩니다',
@@ -206,7 +204,7 @@ var I18N = {
     'filter.resetAria': '쿼터 필터 초기화',
     'all': '전체',
     'all.count': '전체 ({n})',
-    'accounts.aria': '계정 목록',
+    'accounts.aria': '계정별 남은 쿼터',
     'st.active': '활성',
     'st.pending': '측정 대기',
     'st.limited': '제한됨',
@@ -342,8 +340,6 @@ var I18N = {
     'card.current': ' · 최근 15분 내 토큰이 보고된 완료 요청의 계정 (실시간 진행 중 요청 아님)'
   },
   en: {
-    'page.title': 'Remaining quota by account',
-    'page.heading': 'Account Quota',
     'lang.menu': 'Language',
     'lang.auto': 'Follow CLIProxyAPI',
     'unconfigured': 'Waiting for the management key. Sign in with it on this page and setup completes automatically',
@@ -361,7 +357,7 @@ var I18N = {
     'filter.resetAria': 'Reset quota filters',
     'all': 'All',
     'all.count': 'All ({n})',
-    'accounts.aria': 'Account list',
+    'accounts.aria': 'Remaining quota by account',
     'st.active': 'Active',
     'st.pending': 'Pending',
     'st.limited': 'Limited',
@@ -498,8 +494,6 @@ var I18N = {
     'card.current': ' \u00b7 Account of a completed request with tokens reported in the last 15 minutes (not a live in-flight request)'
   },
   'zh-CN': {
-    'page.title': '各账号剩余额度',
-    'page.heading': '账号额度',
     'lang.menu': '语言',
     'lang.auto': '跟随 CLIProxyAPI',
     'unconfigured': '正在等待管理密钥。在此页面用管理密钥登录后即可自动完成设置。',
@@ -517,7 +511,7 @@ var I18N = {
     'filter.resetAria': '重置额度筛选',
     'all': '全部',
     'all.count': '全部（{n}）',
-    'accounts.aria': '账号列表',
+    'accounts.aria': '各账号剩余额度',
     'st.active': '正常',
     'st.pending': '待检测',
     'st.limited': '受限',
@@ -702,7 +696,6 @@ function applyStaticI18n() {
   if (typeof document === 'undefined') return;
   var root = document.documentElement;
   if (root && root.setAttribute) root.setAttribute('lang', currentLang);
-  try { document.title = t('page.title'); } catch (e) {}
   eachNode('[data-i18n]', function(el) { el.textContent = t(el.getAttribute('data-i18n')); });
   eachNode('[data-i18n-aria]', function(el) { el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria'))); });
   // Enhanced selects copy their aria-label into a separate trigger button.

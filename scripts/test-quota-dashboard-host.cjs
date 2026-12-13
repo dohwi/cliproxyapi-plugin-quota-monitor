@@ -98,9 +98,9 @@ const clipped = f => f.evaluate(() => {
       await tab.setViewportSize({ width: 1280, height: 900 });
       await tab.goto(ORIGIN + '/');
       let frame = await load();
-      // 1) Console zh-CN at load → Chinese (lang, title, server reason, button label).
+      // 1) Console zh-CN at load → Chinese (lang, server reason, button label); product title stays fixed.
       assert.equal(await frame.evaluate(() => document.documentElement.lang), 'zh-CN', 'follows console zh-CN at load');
-      assert.equal(await frame.evaluate(() => document.title), '各账号剩余额度');
+      assert.equal(await frame.evaluate(() => document.title), 'Quota Monitor');
       assert.equal(await frame.locator(button).getAttribute('aria-label'), LABELS['zh-CN']);
       assert.equal(await frame.locator(button).getAttribute('aria-haspopup'), 'menu');
       if (signedIn) {

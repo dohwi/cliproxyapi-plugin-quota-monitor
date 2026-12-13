@@ -46,7 +46,7 @@ func TestDashboardCompactControlAlignment(t *testing.T) {
 func TestDashboardSemanticSurfaceHierarchy(t *testing.T) {
 	for _, token := range []string{
 		"--dashboard-top-offset: 88px;", "--border: #d4d4d8;", "--radius: 8px;",
-		`<h1 data-i18n="page.heading">계정 쿼터</h1>`,
+		`<h1>Quota Monitor</h1>`,
 		`<label for="providerFilter" data-i18n="filter.provider">프로바이더</label>`, `<label for="endpointFilter" data-i18n="filter.endpoint">엔드포인트</label>`,
 		".account-card { background: var(--bg-group); border: 1px solid var(--group-border); border-radius: 8px;",
 		"--bg-group: #f5f5f7;", "--group-border: #e4e4e7;", "--current-border: #2563eb;",

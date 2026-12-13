@@ -327,7 +327,7 @@ func TestResourceDashboardServedViaHostResourcePath(t *testing.T) {
 
 func TestDashboardHTMLFeatures(t *testing.T) {
 	// Dashboard must contain the required elements:
-	// - document title remains, while redundant visible H1 is removed
+	// - document title and visible heading match the menu
 	// - account cards and status filters (without a redundant KPI summary)
 	// - provider / canonical status filter
 	// - adaptive snapshot polling and a separate keyless manual refresh
@@ -335,8 +335,8 @@ func TestDashboardHTMLFeatures(t *testing.T) {
 	// - compact numeric quota percentages
 	// - single accounts fetch only
 	for _, required := range []string{
-		"<title>Remaining quota by account</title>",
-		`<h1 data-i18n="page.heading">계정 쿼터</h1>`,
+		"<title>Quota Monitor</title>",
+		`<h1>Quota Monitor</h1>`,
 		"전체",
 		"Active",
 		"providerFilter",

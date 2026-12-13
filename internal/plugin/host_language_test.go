@@ -37,7 +37,7 @@ function load(opts) {
   if (opts.parentLang === null) win.parent = { get document() { throw new Error('cross-origin'); } };
   else if (opts.parentLang !== undefined) win.parent = { document: { documentElement: parentRoot } };
   else win.parent = win;
-  const doc = { title: '', documentElement: el(), hidden: false, getElementById() { return el(); }, addEventListener() {}, removeEventListener() {},
+  const doc = { title: 'Quota Monitor', documentElement: el(), hidden: false, getElementById() { return el(); }, addEventListener() {}, removeEventListener() {},
     querySelectorAll() { return []; }, querySelector() { return null; }, createElement: el, createDocumentFragment: el };
   const ctx = {
     console, Date, Math, JSON, Promise, Object, Array, String, Number, isNaN, isFinite, setTimeout() { return 0; }, clearTimeout() {},
@@ -66,7 +66,7 @@ const zustand = l => JSON.stringify({ state: { language: l }, version: 0 });
 // Console zh-CN at load → Chinese; then ko live → Korean; zh-TW → Simplified.
 let p = load({ parentLang: 'zh-CN', store: {} });
 assert(p.lang === 'zh-CN', 'console zh-CN -> zh-CN, got ' + p.lang);
-assert(p.ctx.document.documentElement.attrs.lang === 'zh-CN' && p.ctx.document.title === '各账号剩余额度', 'html lang/title in Chinese');
+assert(p.ctx.document.documentElement.attrs.lang === 'zh-CN' && p.ctx.document.title === 'Quota Monitor', 'Chinese UI with fixed product title');
 assert(p.observer && p.observer.o.attributeFilter.join() === 'lang', 'observes parent lang attribute only');
 p.setParentLang('ko');
 assert(p.lang === 'ko', 'console ko live -> ko');
