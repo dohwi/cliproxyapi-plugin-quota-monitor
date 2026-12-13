@@ -311,7 +311,6 @@ var I18N = {
     'grp.mistral': 'Vibe 월간 한도',
     'q.oauthApps': 'OAuth 앱',
     'q.default': '쿼터',
-    'q.locked': '잠금',
     'q.lockedAria': '{title} 잠금',
     'q.lockNote': '현재 계정 잠금',
     'q.weeklyLeft': '주간 잔여',
@@ -467,7 +466,6 @@ var I18N = {
     'grp.mistral': 'Vibe monthly allowance',
     'q.oauthApps': 'OAuth apps',
     'q.default': 'Quota',
-    'q.locked': 'Locked',
     'q.lockedAria': '{title} locked',
     'q.lockNote': 'Account currently locked',
     'q.weeklyLeft': 'Weekly left',
@@ -624,7 +622,6 @@ var I18N = {
     'grp.mistral': 'Vibe 每月额度',
     'q.oauthApps': 'OAuth 应用',
     'q.default': '额度',
-    'q.locked': '已锁定',
     'q.lockedAria': '{title}已锁定',
     'q.lockNote': '当前账号已锁定',
     'q.weeklyLeft': '周剩余',
@@ -2634,14 +2631,12 @@ function renderQuotaPercentages(group, provider, accountStatus) {
   items.forEach(function(item) {
     var st = percentageState(item.window);
     var unknown = st.remaining === null;
-    var locked = st.remaining !== null && st.remaining <= 0;
     var family = String(item.kind || '').indexOf('gemini-') === 0 ? t('ag.name')+' · ' : (String(item.kind || '').indexOf('claude-') === 0 ? 'Claude · ' : '');
     var label = family + quotaItemLabel(item);
-    html += '<div class="quota-value-row'+(locked?' is-locked':'')+'" data-kind="'+esc(item.kind)+'">'+
+    html += '<div class="quota-value-row" data-kind="'+esc(item.kind)+'">'+
       '<span class="quota-value-label">'+esc(label)+'</span>'+
-      '<span class="quota-value-number" data-window-name="'+esc(String(item.window.name||item.window.kind||''))+'" data-window-role="value" style="color:'+st.color+';" aria-label="'+esc(t('q.leftAria', { label: label, v: unknown?t('st.unknown'):fmtPct(st.remaining) }))+'">'+esc(unknown?'—':(locked?t('q.locked'):fmtPct(st.remaining)))+'</span>'+
-      '<span class="quota-value-reset" data-window-name="'+esc(String(item.window.name||item.window.kind||''))+'" data-window-role="reset">'+esc(formatRelativeReset(item.window)+formatBudgetAmount(item.window))+'</span>'+
-      '<span class="quota-value-bar" aria-hidden="true">'+(unknown?'':'<span style="width:'+st.remaining+'%;background:'+st.color+'"></span>')+'</span></div>';
+      '<span class="quota-value-number" data-window-name="'+esc(String(item.window.name||item.window.kind||''))+'" data-window-role="value" style="color:'+st.color+';" aria-label="'+esc(t('q.leftAria', { label: label, v: unknown?t('st.unknown'):fmtPct(st.remaining) }))+'">'+esc(fmtPct(st.remaining))+'</span>'+
+      '<span class="quota-value-reset" data-window-name="'+esc(String(item.window.name||item.window.kind||''))+'" data-window-role="reset">'+esc(formatRelativeReset(item.window)+formatBudgetAmount(item.window))+'</span></div>';
   });
   return html+'</div></section>';
 }

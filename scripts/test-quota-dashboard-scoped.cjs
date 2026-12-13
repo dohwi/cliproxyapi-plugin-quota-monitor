@@ -20,7 +20,7 @@ const accounts = [
     { name: 'weekly-opus', remaining_percent: 25, reset_at: reset(48) },
     { name: '7d_sonnet', remaining_percent: 75, reset_at: reset(72) },
   ] },
-  { ...base, account_key: 'open', account: 'codex-open@example.invalid', provider: 'codex', windows: [
+  { ...base, account_key: 'open', account: 'codex-open@example.invalid', provider: 'codex', plan_type: 'pro_200', windows: [
     { ...weekly, used_percent: 20, limit_reached: false }, image,
     { name: 'code-review-primary', window_minutes: 10080, remaining_percent: 0, reset_at: reset(72) },
     { name: 'spark-primary', limit_name: 'Spark', window_minutes: 300 },
@@ -67,13 +67,13 @@ const accounts = [
             align: rect(row).left - rect(lock.querySelector('.quota-lock-title')).left,
             gap: rect(section).top - rect(lock).bottom,
             top: rect(el).top,
-            barInRow: rect(row.querySelector('.quota-value-bar')).right <= rect(row).right,
+            numberInRow: rect(row.querySelector('.quota-value-number')).right <= rect(row).right,
           };
         });
         assert.equal(layout.border, '1px');
         assert.equal(layout.filter, 'none');
         assert.equal(layout.align, 0);
-        assert(layout.gap >= 8 && layout.top >= 88 && layout.barInRow);
+        assert(layout.gap >= 8 && layout.top >= 88 && layout.numberInRow);
       }
       const imageRow = codex.locator('.quota-scoped [data-kind="imagegen-daily"]');
       assert.equal(await imageRow.locator('.quota-value-label').innerText(), 'GPT Image · 일간');
@@ -82,17 +82,17 @@ const accounts = [
       assert.equal(await codex.locator('.quota-lock-weekly').count(), 0, 'weekly-only primary does not show a 5h quota');
       assert.equal(await card('only-lock').locator('.quota-scoped').count(), 0);
       assert.equal(await card('open').getAttribute('data-locked'), null, 'feature exhaustion does not lock the account');
-      const bar = row => row.locator('.quota-value-bar > span');
-      const barStyle = node => node.evaluate(el => [el.style.width, getComputedStyle(el).backgroundColor]);
-      const imageBar = await barStyle(bar(imageRow));
-      assert.equal(imageBar[0], '100%');
-      assert.deepEqual(imageBar, await barStyle(bar(card('open').locator('[data-kind="imagegen-daily"]'))));
-      assert.deepEqual(await barStyle(bar(claude.locator('[data-kind="weekly-sonnet"]'))), ['75%', imageBar[1]]);
-      const opusBar = await barStyle(bar(claude.locator('[data-kind="weekly-opus"]')));
-      assert.equal(opusBar[0], '25%');
-      assert.notEqual(opusBar[1], imageBar[1]);
-      assert.equal((await barStyle(bar(card('open').locator('[data-kind="code-review-weekly"]'))))[0], '0%');
-      assert.equal(await bar(card('open').locator('[data-kind="scoped:spark-primary"]')).count(), 0);
+      assert.equal(await card('open').locator('.prov-plan').innerText(), 'Pro 200');
+      assert.equal(await page.locator('.quota-value-bar, progress, meter, [role="progressbar"], [role="meter"]').count(), 0);
+      const value = row => row.locator('.quota-value-number').evaluate(el => [el.innerText, getComputedStyle(el).color]);
+      const imageValue = await value(imageRow);
+      assert.deepEqual(imageValue, await value(card('open').locator('[data-kind="imagegen-daily"]')));
+      assert.deepEqual(await value(claude.locator('[data-kind="weekly-sonnet"]')), ['75%', imageValue[1]]);
+      const opus = await value(claude.locator('[data-kind="weekly-opus"]'));
+      assert.equal(opus[0], '25%');
+      assert.notEqual(opus[1], imageValue[1]);
+      assert.equal((await value(card('open').locator('[data-kind="code-review-weekly"]')))[0], '0%');
+      assert.equal((await value(card('open').locator('[data-kind="scoped:spark-primary"]')))[0], '—');
       if (shots) await page.screenshot({ path: path.join(shots, `locked-quota-${width}-${theme}.png`), fullPage: true });
       await pickLanguage(page, '#languageToggle', 'en');
       assert.equal(await imageRow.locator('.quota-value-label').innerText(), 'GPT Image · Daily');
