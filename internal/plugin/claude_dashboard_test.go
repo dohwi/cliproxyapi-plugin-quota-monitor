@@ -31,8 +31,8 @@ for (const provider of ['codex','claude','antigravity','unknown']) {
  assert(ctx.renderCreditSummary({provider})==='','missing reset rights are not invented '+provider);
  assert(ctx.renderCreditSummary({provider,reset_credits:{available_count:0}})==='','zero rights retain compact display '+provider);
 }
-const official=ctx.providerIcon('claude',14), ag=ctx.agFamilyIcon('claude');
-assert(official.includes('<title>Claude</title>') && official.includes('width="14"'),'official icon title and size');
+const official=ctx.providerIcon('claude'), ag=ctx.agFamilyIcon('claude');
+assert(official.includes('data-brand="claude"') && official.includes('aria-hidden="true"'),'decorative Claude mark');
 assert(ag.includes('<title>Claude</title>'),'existing AG Claude icon title unchanged');
 assert(official!==ctx.providerIcon('codex') && official!==ctx.providerIcon('unknown'),'distinct icon');
 assert(['antigravity','codex','claude','mistral-vibe','unknown'].map(ctx.providerRank).join(',')==='0,1,2,3,4','provider order');

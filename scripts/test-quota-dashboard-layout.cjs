@@ -128,6 +128,8 @@ accounts.forEach((account, i) => {
     await page.evaluate(() => document.fonts.ready);
     const provider = page.locator('#providerFilterTrigger');
     await provider.click();
+    assert.equal(await page.locator('#providerFilterListbox .brand-mark[data-brand=antigravity]').count(), 1);
+    assert.equal(await page.locator('.badge-provider .brand-mark[data-brand=openai]').first().evaluate(el => getComputedStyle(el).backgroundImage.startsWith('url("data:image/svg+xml;')), true);
     await provider.press('End');
     const active = page.locator('.ui-select-item[data-highlighted]');
     const previous = await active.innerText();
@@ -139,6 +141,7 @@ accounts.forEach((account, i) => {
     assert.match(await active.innerText(), /^c/i);
     await active.click();
     assert.equal(await page.locator('.ui-select-content').count(), 0);
+    assert.equal(await provider.locator('.brand-mark').count(), 1);
     assert.notEqual(await page.locator('#providerFilter').inputValue(), 'all');
     await page.click('#resetFiltersBtn');
     assert.equal(await provider.innerText(), await page.locator('#providerFilter option:checked').textContent());

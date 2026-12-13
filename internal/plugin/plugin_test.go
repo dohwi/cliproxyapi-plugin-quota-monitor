@@ -435,12 +435,12 @@ func TestDashboardHTMLFeatures(t *testing.T) {
 
 // TestDashboardPastelTokensAndProviderIcons verifies the atomic frontend
 // requirements:
-//   - Inline SVG provider icons (antigravity orbit/star violet, codex brackets/nodes teal, unknown neutral)
+//   - Bundled SVG provider marks with a neutral fallback
 //   - Provider labels remain alongside aria-hidden SVG icons
 //   - No external CDN/network assets (<img, http://, https:// inside assets/icons)
 //   - Pastel token definitions with accessible dark text (WCAG AA >= 4.5:1, e.g. #065f46)
 //   - No saturated gradients on cards or bars
-//   - providerIcon helper returns safe hardcoded SVGs with zero server interpolation
+//   - providerIcon helper returns allowlisted marks with zero server interpolation
 func TestDashboardPastelTokensAndProviderIcons(t *testing.T) {
 	// 1. Static HTML / CSS token verifications
 	requiredTokens := []string{
@@ -538,18 +538,12 @@ function assert(cond, msg) { if (!cond) throw new Error(msg); }
 const ctx = makeCtx();
 
 // Verify providerIcon helper
-const agSvg = ctx.providerIcon('antigravity');
-assert(agSvg.indexOf('<svg') !== -1, 'antigravity must return SVG');
-assert(agSvg.indexOf('aria-hidden="true"') !== -1, 'antigravity SVG must be aria-hidden');
-assert(agSvg.indexOf('viewBox="0 0 24 24"') !== -1, 'antigravity must retain official 24px viewBox');
-assert(agSvg.indexOf('M21.751 22.607') !== -1, 'antigravity must retain official path');
-assert(!/[<](?:script)|\bhref=|https?:/i.test(agSvg), 'antigravity SVG must have no active/external content');
-
-const codexSvg = ctx.providerIcon('codex');
-assert(codexSvg.indexOf('<svg') !== -1, 'codex must return SVG');
-assert(codexSvg.indexOf('aria-hidden="true"') !== -1, 'codex SVG must be aria-hidden');
-assert(codexSvg.indexOf('M9.205 8.658') !== -1, 'codex must retain official OpenAI swirl path');
-assert(!/[<](?:script)|\bhref=|https?:/i.test(codexSvg), 'codex SVG must have no active/external content');
+for (const [provider, brand] of [['antigravity','antigravity'], ['codex','openai'], ['mistral-vibe','mistral'], ['gemini-cli','gemini'], ['claude','claude']]) {
+  const html = ctx.providerIcon(provider);
+  assert(html.includes('data-brand="'+brand+'"') && html.includes('aria-hidden="true"'), 'decorative provider mark: '+provider);
+  assert(!/<script|href=|https?:/i.test(html), 'no active/external content');
+}
+assert(!ctx.providerMark('custom-codex') && !ctx.providerMark('openai-compatible-b.ai'), 'unknown routes do not borrow a brand');
 
 // Unknown / default safe icon without XSS injection
 const evilSvg = ctx.providerIcon('<script>alert(1)</script>');
@@ -576,7 +570,7 @@ cards.forEach((c, idx) => {
   const meta = identity._children.find(x => x.className.indexOf('card-meta-left') !== -1);
   const badge = meta && meta._children.find(x => x.className.indexOf('badge-provider') !== -1);
   assert(badge && badge.className.indexOf('badge-provider') !== -1, 'badge-provider exists');
-  assert(badge._html.indexOf('<svg') !== -1, 'badge has inline SVG icon');
+  assert(badge._html.includes(ctx.providerIcon(testAccounts[idx].provider)), 'badge has its provider mark or fallback');
   assert(badge._html.indexOf('aria-hidden="true"') !== -1, 'badge icon is aria-hidden');
   const expectedText = ctx.formatProviderLabel(testAccounts[idx].provider);
   assert(badge._html.indexOf(expectedText) !== -1, 'badge keeps provider text label');

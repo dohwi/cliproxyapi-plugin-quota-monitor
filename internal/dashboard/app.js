@@ -947,7 +947,21 @@ function initLangMenu(buttons, opts) {
   return { refresh: paintButtons, close: function () { close(false); } };
 }
 
-var _iconCache = {};
+// Match known provider IDs only. A compatible transport is not an OpenAI account.
+function providerMark(value) {
+  switch (String(value || '').trim().toLowerCase()) {
+    case 'claude': case 'anthropic': case 'claude:api': return 'claude';
+    case 'codex': case 'openai': case 'openai-api': return 'openai';
+    case 'antigravity': case 'agy': return 'antigravity';
+    case 'gemini': case 'gemini-cli': case 'google': return 'gemini';
+    case 'mistral': case 'mistral-vibe': case 'mistral-api':
+    case 'openai-compatible-mistral-api': return 'mistral';
+    case 'deepseek': return 'deepseek';
+    case 'qwen': return 'qwen';
+    case 'z.ai': case 'zai': return 'zai';
+    default: return '';
+  }
+}
 
 function esc(str) {
   if (str == null) return '';
@@ -1107,25 +1121,11 @@ function providerUnitRank(unit) {
   return key === 'antigravity' ? 0 : key === 'codex' ? 1 : key === 'claude' ? 2 : key === 'mistral' ? 3 : 4;
 }
 
-function providerIcon(provider, size) {
-  var s = (size && typeof size === 'number') ? size : 16;
-  var cacheKey = getProviderKey(provider) + ':' + s;
-  if (_iconCache[cacheKey]) return _iconCache[cacheKey];
-  var result;
-  var pk = getProviderKey(provider);
-  if (pk === 'antigravity') {
-    result = '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true" focusable="false"><path d="M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z"></path></svg>';
-  } else if (pk === 'codex') {
-    result = '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true" focusable="false"><path d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z"></path></svg>';
-  } else if (pk === 'mistral') {
-    result = '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M17.143 3.429v3.428h-3.429v3.429h-3.428V6.857H6.857V3.43H3.43v13.714H0v3.428h10.286v-3.428H6.857v-3.429h3.429v3.429h3.429v-3.429h3.428v3.429h-3.428v3.428H24v-3.428h-3.43V3.429z"></path></svg>';
-  } else if (pk === 'claude') {
-    result = agFamilyIcon('claude').replace('class="ag-family-icon"', 'width="'+s+'" height="'+s+'"');
-  } else {
-    result = '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8"></circle></svg>';
-  }
-  _iconCache[cacheKey] = result;
-  return result;
+function providerIcon(provider) {
+  var brand = providerMark(provider);
+  // Only fixed brand identifiers enter the card markup, never the raw provider.
+  if (brand) return '<span class="brand-mark" data-brand="' + brand + '" aria-hidden="true"></span>';
+  return '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8"></circle></svg>';
 }
 
 function effectiveUsed(w) {
@@ -2814,7 +2814,7 @@ function renderAccounts(accounts) {
         planDisplay = 'Trial/Free';
       }
     }
-    var provHTML = providerIcon(acc.provider, 14);
+    var provHTML = providerIcon(acc.provider);
     if (planDisplay) {
       provHTML += '<span class="prov-name"><span>' + esc(provBaseLabel) + '</span><span class="prov-sep" aria-hidden="true">·</span><span class="prov-plan">' + esc(planDisplay) + '</span></span>';
       provEl.setAttribute('aria-label', provBaseLabel + ' ' + planDisplay);

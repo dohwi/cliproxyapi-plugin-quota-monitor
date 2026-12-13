@@ -155,8 +155,18 @@ function enhanceSelect(select) {
     trigger.removeAttribute('aria-activedescendant');
     if (restore) trigger.focus({ preventScroll: true });
   }
+  function renderLabel(node, option) {
+    const brand = select.id === 'providerFilter' && providerMark(option?.value);
+    node.textContent = option?.textContent || '';
+    if (!brand) return;
+    const mark = document.createElement('span');
+    mark.className = 'brand-mark';
+    mark.dataset.brand = brand;
+    mark.setAttribute('aria-hidden', 'true');
+    node.prepend(mark);
+  }
   function sync() {
-    value.textContent = select.options[select.selectedIndex]?.textContent || '';
+    renderLabel(value, select.options[select.selectedIndex]);
     trigger.title = select.title || value.textContent;
     trigger.disabled = select.disabled || !select.options.length;
     if (!list) return;
@@ -213,7 +223,7 @@ function enhanceSelect(select) {
       row.id = select.id + 'Option' + i;
       row.setAttribute('role', 'option');
       row.setAttribute('aria-selected', String(option.selected));
-      row.textContent = option.textContent;
+      renderLabel(row, option);
       if (option.selected) row.append(icon('M20 6 9 17l-5-5', 14));
       row.addEventListener('pointermove', event => {
         if (event.pointerType !== 'touch' && active !== i) highlight(i, false);
