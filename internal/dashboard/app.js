@@ -1019,7 +1019,11 @@ function normalizePlanType(provider, raw) {
   var s = String(raw || '').toLowerCase().trim();
   if (!s) return '';
   if (key === 'codex') {
-    return (s === 'pro_500' || s === 'pro_200' || s === 'pro' || s === 'pro_100' || s === 'enterprise' || s === 'team' || s === 'edu' || s === 'plus' || s === 'k12' || s === 'go' || s === 'free') ? s : '';
+    // Older snapshots can still carry the raw Codex plan names.
+    if (s === 'prolite') return 'pro_100';
+    if (s === 'pro') return 'pro_200';
+    if (s === 'promax') return 'pro_500';
+    return (s === 'pro_500' || s === 'pro_200' || s === 'pro_100' || s === 'enterprise' || s === 'team' || s === 'edu' || s === 'plus' || s === 'k12' || s === 'go' || s === 'free') ? s : '';
   }
   if (key === 'claude') {
     return (s === 'ultra' || s === 'max' || s === 'enterprise' || s === 'team' || s === 'pro' || s === 'free') ? s : '';
@@ -1087,8 +1091,8 @@ function accountTierRank(acc) {
     return pool === 'full' ? 3 : pool === 'lite' ? 7 : 9;
   }
   if (key === 'codex') {
-    var codexRanks = { pro_500: 0, pro_200: 1, pro: 2, pro_100: 3, enterprise: 4, team: 5, edu: 6, plus: 7, k12: 8, go: 9, free: 10 };
-    return (plan && codexRanks[plan] !== undefined) ? codexRanks[plan] : 11;
+    var codexRanks = { pro_500: 0, pro_200: 1, pro_100: 2, enterprise: 3, team: 4, edu: 5, plus: 6, k12: 7, go: 8, free: 9 };
+    return (plan && codexRanks[plan] !== undefined) ? codexRanks[plan] : 10;
   }
   if (key === 'claude') {
     var claudeRanks = { ultra: 0, max: 1, enterprise: 2, team: 3, pro: 4, free: 5 };

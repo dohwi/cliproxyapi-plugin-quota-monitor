@@ -325,6 +325,7 @@ func TestAuthScanBoundedAndNoSymlinkFollow(t *testing.T) {
 func TestCodexTeamPlanMarkerResolverRequiresExactCodexSource(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
+		"codex-legacy-pro.json":    `{"type":"codex"}`,
 		"codex-exact-team.json":    `{"type":"codex","id":"team-id","proxy_url":"http://warp1:8080"}`,
 		"noncodex-exact-team.json": `{"type":"antigravity","id":"other-id","proxy_url":"http://warp1:8080"}`,
 		"codex-explicit-plus.json": `{"type":"codex","id":"plus-id","proxy_url":"http://warp1:8080"}`,
@@ -348,12 +349,14 @@ func TestCodexTeamPlanMarkerResolverRequiresExactCodexSource(t *testing.T) {
 		{"provider":"codex","name":"../codex-exact-team.json","id":"","alias":"unsafe"},
 		{"provider":"codex","name":"codex-exact-team.JSON","id":"","alias":"case-mismatch"},
 		{"provider":"codex","name":"codex-explicit-plus.json","id":"plus-id","alias":"explicit-wins","plan_type":"pro"},
+		{"provider":"codex","name":"codex-legacy.json","alias":"legacy-resolved"},
+		{"provider":"codex","name":"codex-other-pro.json","alias":"legacy-raw"},
 		{"provider":"codex","name":"missing-team.json","alias":"header-wins","quota":{"signals":{"x-codex-plan-type":"team"}}}
 	]`))
-	if err != nil || len(accounts) != 8 {
+	if err != nil || len(accounts) != 10 {
 		t.Fatalf("accounts=%#v err=%v", accounts, err)
 	}
-	want := []string{"team", "", "", "", "", "", "pro", "team"}
+	want := []string{"team", "", "", "", "", "", "pro_200", "pro_200", "pro_200", "team"}
 	for i := range want {
 		if accounts[i].PlanType != want[i] {
 			t.Errorf("account %d plan=%q want=%q", i, accounts[i].PlanType, want[i])

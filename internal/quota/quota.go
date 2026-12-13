@@ -529,14 +529,13 @@ func NormalizeCodexPlanType(raw string) string {
 		return "go"
 	case "plus", "chatgptplus", "plusplan":
 		return "plus"
+	// Codex wire names prolite, pro and promax correspond to Pro 100, 200 and 500.
 	case "prolite", "chatgptprolite", "proliteplan", "pro100", "chatgptpro100", "pro5x", "chatgptpro5x":
 		return "pro_100"
-	case "pro200", "chatgptpro200", "pro20x", "chatgptpro20x":
+	case "pro", "chatgptpro", "proplan", "pro200", "chatgptpro200", "pro20x", "chatgptpro20x":
 		return "pro_200"
-	case "pro500", "chatgptpro500":
+	case "promax", "chatgptpromax", "pro500", "chatgptpro500":
 		return "pro_500"
-	case "pro", "chatgptpro", "proplan":
-		return "pro"
 	case "team", "chatgptteam", "teamplan", "business", "chatgptbusiness", "businessplan":
 		// ChatGPT Team was renamed ChatGPT Business; Codex upstream variants
 		// have used both labels for the same workspace subscription class.
@@ -843,7 +842,7 @@ func codexPlanFromFilename(provider, name string) string {
 	base := strings.ToLower(strings.TrimSpace(name))
 	for _, plan := range []string{"k12", "plus", "pro", "free"} {
 		if strings.HasSuffix(base, "-"+plan+".json") {
-			return plan
+			return NormalizeCodexPlanType(plan)
 		}
 	}
 	return ""
@@ -976,9 +975,8 @@ func (a *Adapter) ParseAuthFilesJSON(data []byte) ([]AccountQuota, error) {
 			}
 			if aq.PlanType == "" {
 				if resolver, ok := a.EndpointResolver.(providerPlanResolver); ok {
-					if plan := resolver.ResolvePlanForProvider(name, id, provider, entry.Type); plan != "" {
-						aq.PlanType = plan
-					}
+					plan := resolver.ResolvePlanForProvider(name, id, provider, entry.Type)
+					aq.PlanType = NormalizePlanType(provider, plan)
 				}
 			}
 		}

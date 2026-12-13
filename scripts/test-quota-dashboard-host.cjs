@@ -27,7 +27,7 @@ const now = new Date().toISOString();
 const reset = h => new Date(Date.now() + h * 3600000).toISOString();
 const accounts = [
   { account_key: 'a', provider: 'codex', account: 'recent@example.invalid', status: 'known', plan_type: 'plus', endpoint: 'direct', observed_at: now, operational: {}, windows: [{ name: 'primary', remaining_percent: 80, reset_at: reset(5) }, { name: 'secondary', remaining_percent: 100, reset_at: reset(120) }] },
-  { account_key: 'weekly-only', provider: 'codex', account: 'weekly-only@example.invalid', status: 'known', endpoint: 'direct', observed_at: now, operational: {}, reset_credits: { available_count: 1 }, api_credits: { balance: 0 }, windows: [{ name: 'primary', window_minutes: 10080, remaining_percent: 100, reset_at: reset(167) }, { name: 'secondary', remaining_percent: 100, reset_at: now }] },
+  { account_key: 'weekly-only', provider: 'codex', account: 'weekly-only@example.invalid', status: 'known', plan_type: 'pro', endpoint: 'direct', observed_at: now, operational: {}, reset_credits: { available_count: 1 }, api_credits: { balance: 0 }, windows: [{ name: 'primary', window_minutes: 10080, remaining_percent: 100, reset_at: reset(167) }, { name: 'secondary', remaining_percent: 100, reset_at: now }] },
   { account_key: 'weekly-locked', provider: 'codex', account: 'weekly-locked@example.invalid', status: 'known', endpoint: 'direct', observed_at: now, operational: {}, windows: [{ name: 'primary', window_minutes: 0, remaining_percent: 100, reset_at: now }, { name: 'secondary', window_minutes: 10080, remaining_percent: 0, reset_at: reset(20) }] },
   { account_key: 'b', provider: 'claude', account: 'claude@example.invalid', status: 'known', endpoint: 'direct', observed_at: now, operational: {}, windows: [{ name: 'five-hour', remaining_percent: 40, reset_at: reset(2) }, { name: 'weekly', remaining_percent: 70, reset_at: reset(100) }] },
   { account_key: 'c', provider: 'antigravity', account: 'ag@example.invalid', status: 'known', endpoint: 'direct', observed_at: now, operational: {}, windows: ['Gemini five hour', 'Gemini weekly', 'Claude five hour', 'Claude weekly'].map((name, j) => ({ name, remaining_percent: 55, reset_at: reset(j ? 120 : 3) })) },
@@ -163,6 +163,7 @@ const clipped = f => f.evaluate(() => {
             const weekly = frame.locator('.account-card').filter({ hasText: 'weekly-only@example.invalid' });
             const dual = frame.locator('.account-card').filter({ hasText: 'recent@example.invalid' });
             const locked = frame.locator('.account-card').filter({ hasText: 'weekly-locked@example.invalid' });
+            assert.match(await weekly.innerText(), /Pro 200/, `Codex Pro 200 badge @${width}`);
             assert.deepEqual(await weekly.locator('.quota-value-row').evaluateAll(rows => rows.map(row => row.dataset.kind)), ['secondary'], `weekly only @${width}`);
             assert.equal(await weekly.locator('.quota-value-reset').getAttribute('data-window-name'), 'primary', 'countdown comes from the measured window');
             assert.equal(await weekly.locator('.credit-summary').count(), 1, 'weekly-only accounts retain credits');
