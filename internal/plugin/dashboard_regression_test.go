@@ -1191,15 +1191,18 @@ console.log('OK_RESET_COUNTDOWN_ACCENT_REGRESSION');
 	}
 }
 
-func TestDashboardCompactFilterAndNoVisualShadows(t *testing.T) {
-	// The shared language-menu CSS (identical in every dohwi plugin) is kept verbatim; this
-	// page maps its --lm-shadow to transparent, so only that marked block may name box-shadow.
+func TestDashboardCompactFilterAndOverlayShadows(t *testing.T) {
+	// Only floating, non-modal menus may use the light overlay shadow.
 	page := dashboard.HTML
-	if a, b := strings.Index(page, "/* @lang-menu-css-begin */"), strings.Index(page, "/* @lang-menu-css-end */"); a >= 0 && b > a {
-		page = page[:a] + page[b:]
+	for _, selector := range []string{".lang-menu", ".ui-select-content"} {
+		style := regexp.MustCompile(regexp.QuoteMeta(selector) + `\s*\{[^}]*box-shadow: var\(--shadow-overlay\);[^}]*\}`)
+		if !style.MatchString(page) {
+			t.Errorf("missing shared popover shadow: %s", selector)
+		}
+		page = style.ReplaceAllString(page, "")
 	}
-	if !strings.Contains(dashboard.HTML, "--lm-shadow: transparent;") {
-		t.Error("language menu must map --lm-shadow to transparent (no visual shadows)")
+	if !strings.Contains(page, "--shadow-overlay: none;") {
+		t.Error("dark menus must be flat")
 	}
 	lower := strings.ToLower(page)
 	for _, forbidden := range []string{"box-shadow", "text-shadow", "drop-shadow", "filter:drop-shadow", "filter: drop-shadow", "accountsearch", "debounceapplyfilters", "searchdebouncetimer"} {

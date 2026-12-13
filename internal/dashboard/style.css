@@ -1,5 +1,7 @@
   :root {
     color-scheme: light dark;
+    --motion-fast: 80ms; --motion-normal: 100ms; --motion-slow: 120ms;
+    --motion-ease: cubic-bezier(.2, .7, .3, 1);
     --dashboard-top-offset: 88px; /* clears the console's floating buttons (to y=76px); never varied by media queries */
     /* Clean neutral surfaces with brand blue accent & subtle semantic card tints */
     --bg-body: #ffffff;
@@ -23,6 +25,7 @@
     --card-warning-bg: #fdfaf0;
     --card-limited-bg: #fdf6f0;
     --card-error-bg: #fdf4f4;
+    --shadow-overlay: 0 8px 20px -8px rgb(0 0 0 / .14), 0 2px 6px -2px rgb(0 0 0 / .06);
     --ov-bg: #ffffff;
     --ov-border: #c7c7cf;
     --dis-bg: #f5f5f7;
@@ -128,7 +131,7 @@
   .card-refresh-status:empty { display: none; }
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 12px; }
   .btn { background-color: var(--ctl); color: var(--ctl-fg); border: 1px solid transparent; min-height: var(--btn-h); padding: 4px 12px; font-size: 13px; font-weight: 500; border-radius: 6px; cursor: pointer; transition: background-color var(--motion-fast) ease-out; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; font-family: inherit; line-height: 20px; }
-  .btn, .card-refresh, .input, .ui-select-item { transition: background-color var(--motion-fast) ease-out, color var(--motion-fast) ease-out, border-color var(--motion-fast) ease-out; }
+  .btn, .card-refresh, .input { transition: background-color var(--motion-fast) ease-out, color var(--motion-fast) ease-out, border-color var(--motion-fast) ease-out; }
   .btn:hover:not(:disabled) { background-color: var(--ctl-hover); }
   .btn:disabled { background-color: var(--dis-bg); border-color: var(--dis-border); color: var(--dis-fg); cursor: not-allowed; }
   .btn-secondary { background-color: var(--bg-body); color: var(--text); border: 1px solid var(--border); }
@@ -170,7 +173,7 @@
   .filter-endpoint-field { flex-basis: 175px; width: 175px; }
   .filter-endpoint-field[hidden] { display: none; }
   .filter-status-field { flex-basis: 140px; width: 140px; }
-  .filter-field label { display: block; margin-bottom: 6px; }
+  .filter-field label { display: block; margin-bottom: 8px; }
   /* Wide screens: the three selects share the free width and the buttons sit at the right end,
      so the card is filled edge to edge instead of leaving the right half empty. */
   @media (min-width: 768px) {
@@ -180,11 +183,42 @@
   }
   .filter-label, .filter-field label { color: var(--filter-label-color); font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; text-align: left; }
   .compact-select-wrap { position: relative; min-width: 0; }
-  .compact-select-wrap::after { position: absolute; top: 50%; right: 12px; width: 8px; height: 8px; border-right: 1.5px solid var(--filter-label-color); border-bottom: 1.5px solid var(--filter-label-color); content: ""; pointer-events: none; transform: translateY(-65%) rotate(45deg); opacity: 0.75; }
-  .compact-select { width: 100%; min-width: 0; height: var(--filter-control-height); min-height: var(--filter-control-height); padding: 0 30px 0 10px; border: 1px solid var(--filter-control-border); border-radius: var(--filter-control-radius); outline: none; appearance: none; -webkit-appearance: none; background: var(--filter-control-bg); color: var(--text); font-family: inherit; font-size: 14px; font-weight: 500; line-height: 20px; text-align: left; text-align-last: left; text-overflow: ellipsis; white-space: nowrap; transition: background-color var(--motion-fast) ease-out; }
-  .compact-select:hover:not(:disabled) { background: var(--row-hover); }
-  .compact-select:focus-visible { outline: 2px solid var(--ctl); outline-offset: -1px; }
-  .compact-select:disabled { background: var(--dis-bg); color: var(--dis-fg); border-color: var(--dis-border); cursor: not-allowed; }
+  .compact-select[hidden] { display: none; }
+  /* Self-contained select: the backing field never competes for focus. */
+  .ui-select-trigger {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    width: 100%; min-width: 0; height: var(--filter-control-height); padding: 0 8px 0 12px;
+    appearance: none; background: var(--bg-body); color: var(--text); cursor: pointer;
+    border: 1px solid var(--border); border-radius: 8px; text-align: start;
+    font: inherit; font-size: 15px; font-weight: 400; line-height: 20px;
+    transition: background-color var(--motion-fast) ease-out;
+  }
+  .ui-select-trigger > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .ui-select-trigger:hover:not(:disabled) { background: var(--row-hover); }
+  .ui-select-trigger:focus-visible { outline: 2px solid var(--ctl); outline-offset: -1px; }
+  .ui-select-trigger:disabled { cursor: not-allowed; color: var(--dis-fg); background: var(--dis-bg); border-color: var(--dis-border); }
+  .ui-select-trigger svg, .ui-select-item svg { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .ui-select-content {
+    position: fixed; z-index: 100; width: max-content; max-width: min(440px, calc(100% - 16px)); max-height: 320px;
+    overflow-y: auto; overscroll-behavior: contain; padding: 4px; border-radius: 8px;
+    background: var(--ov-bg); color: var(--text); border: 1px solid var(--ov-border); box-shadow: var(--shadow-overlay);
+  }
+  .ui-select-item {
+    position: relative; display: flex; align-items: center; min-height: 32px; padding: 6px 32px 6px 10px;
+    font-size: 15px; font-weight: 400; line-height: 20px; border-radius: 5px; user-select: none;
+    overflow-wrap: anywhere; cursor: default; transition: background-color var(--motion-fast) ease-out;
+  }
+  .ui-select-item svg { position: absolute; right: 10px; }
+  .ui-select-item[data-highlighted] { background: var(--row-hover); }
+  :root[data-theme='dark'] .ui-select-item[data-highlighted] { background: #323238; }
+  @media (max-width: 767px), (pointer: coarse) {
+    .ui-select-trigger, .ui-select-item { min-height: 44px; font-size: 16px; line-height: 24px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .ui-select-content { animation: select-in 100ms var(--motion-ease); }
+    .ui-select-content[data-side='top'] { --select-y: 4px; }
+    @keyframes select-in { from { opacity: 0; transform: translateY(var(--select-y, -4px)); } }
+  }
   .filter-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: var(--filter-gap); min-width: 0; }
   .filter-actions .filter-reset-button { width: auto; min-width: 112px; white-space: nowrap; }
   .manual-refresh-status:empty { display: none; }
@@ -367,7 +401,6 @@
     .dashboard-control-panel { --filter-control-height: 44px; }
     .filter-field { width: 100%; max-width: 100%; justify-self: stretch; }
     .filter-endpoint-field { width: 100%; }
-    .compact-select { font-size: 16px; line-height: 24px; }
     .lang-toggle, .theme-toggle { width: 44px; height: 44px; }
     .auth-gate-form .input { font-size: 16px; line-height: 24px; height: 44px; }
     .auth-gate-form .btn { height: 44px; }
@@ -689,6 +722,7 @@
     --card-warning-bg: #211c14;
     --card-limited-bg: #221914;
     --card-error-bg: #231517;
+    --shadow-overlay: none;
     --ov-bg: #1c1c21;
     --ov-border: #3f3f46;
     --dis-bg: #161619;
@@ -733,19 +767,14 @@
      punctuation come from one Chinese face; Manrope still draws Latin and digits. */
   :lang(zh-CN) body, body:lang(zh-CN) { font-family: 'Pretendard', 'Manrope', "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", 'SUIT', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 
-  /* Language menu: --lm-* mapped to this page's theme tokens (dark values follow automatically).
-     This page draws no shadows (flat cards, the filter popover has only a border), so the
-     shared menu keeps its CSS verbatim with a transparent shadow colour. */
-  :root { --lm-bg: var(--ov-bg); --lm-text: var(--text); --lm-line: var(--ov-border); --lm-muted: var(--muted); --lm-hover: var(--row-hover); --lm-ring: var(--ctl); --lm-accent: var(--accent); --lm-shadow: transparent; }
-  /* @lang-menu-css-begin */
-  /* dohwi plugins: language menu popover (reference). Map the --lm-* values to the
-     plugin's own theme tokens (light and dark) instead of hard-coding colours. */
+  /* Language and filter menus share the same surface and hit areas. */
+  :root { --lm-bg: var(--ov-bg); --lm-text: var(--text); --lm-line: var(--ov-border); --lm-muted: var(--muted); --lm-hover: var(--row-hover); }
   .lang-menu {
     position: fixed; z-index: 1000; min-width: 196px; max-width: calc(100vw - 16px);
-    padding: 6px; border-radius: 8px;
+    padding: 4px; border-radius: 8px; overflow-y: auto; overscroll-behavior: contain;
     background: var(--lm-bg); color: var(--lm-text);
     border: 1px solid var(--lm-line);
-    box-shadow: 0 12px 32px var(--lm-shadow), 0 2px 6px var(--lm-shadow);
+    box-shadow: var(--shadow-overlay);
     font: inherit; font-size: 13px; line-height: 20px;
     animation: lang-menu-in var(--motion-normal) var(--motion-ease);
   }
@@ -753,17 +782,21 @@
   @media (prefers-reduced-motion: reduce) { .lang-menu { animation: none; } }
   .lang-menu-item {
     display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 8px;
-    width: 100%; min-height: 36px; padding: 7px 10px; border: 0; border-radius: 6px;
+    width: 100%; min-height: 32px; padding: 6px 10px; border: 0; border-radius: 5px;
     background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
   }
+  .lang-menu .lang-menu-item { font-size: 15px; }
+  @media (max-width: 767px), (pointer: coarse) {
+    .lang-menu .lang-menu-item { min-height: 44px; font-size: 16px; }
+  }
+  :root[data-theme='dark'] .lang-menu { --lm-hover: #323238; }
   .lang-menu-item:hover, .lang-menu-item:focus-visible { background: var(--lm-hover); }
   .lang-menu-item:focus-visible { outline: 2px solid var(--ctl); outline-offset: -1px; }
-  .lang-menu-check { display: inline-flex; width: 16px; height: 16px; color: var(--lm-accent); visibility: hidden; }
+  .lang-menu-check { display: inline-flex; width: 16px; height: 16px; color: currentColor; visibility: hidden; }
   .lang-menu-item[aria-checked="true"] .lang-menu-check { visibility: visible; }
   .lang-menu-item[aria-checked="true"] .lang-menu-label { font-weight: 600; }
   .lang-menu-sub { color: var(--lm-muted); font-size: 12px; line-height: 16px; white-space: nowrap; }
   .lang-menu-sep { height: 1px; margin: 4px 6px; background: var(--lm-line); }
-  /* @lang-menu-css-end */
 
   /* Theme switch: no colour animation anywhere, everything changes in one step (see swapTheme in app.js). */
   :root[data-theme-switching] *, :root[data-theme-switching] *::before, :root[data-theme-switching] *::after { transition: none !important; }

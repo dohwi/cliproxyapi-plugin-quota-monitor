@@ -868,7 +868,7 @@ function initLangMenu(buttons, opts) {
     if (focusOwner && b) b.focus();
   }
   function onOutside(e) { if (menu && !menu.contains(e.target) && e.target !== owner && !(owner && owner.contains(e.target))) close(false); }
-  function onWinChange() { close(false); }
+  function onWinChange(e) { if (!menu || e.target !== menu) close(false); }
   function addItem(pref, text, sub) {
     var it = document.createElement('button');
     it.type = 'button'; it.className = 'lang-menu-item';
@@ -892,10 +892,15 @@ function initLangMenu(buttons, opts) {
   }
   function place(b) {
     var r = b.getBoundingClientRect(), vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
-    var w = menu.offsetWidth, h = menu.offsetHeight, gap = 6, m = 8;
+    var m = 8, gap = 4;
+    var clear = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dashboard-top-offset'));
+    var start = Math.max(clear, r.bottom + gap);
+    var below = vh - start - m, above = r.top - gap - clear;
+    var up = below < menu.offsetHeight && above > below;
+    menu.style.maxHeight = Math.max(0, up ? above : below) + 'px';
+    var w = menu.offsetWidth;
     var left = Math.min(Math.max(m, r.right - w), Math.max(m, vw - w - m));
-    var top = r.bottom + gap;
-    if (top + h > vh - m && r.top - gap - h >= m) top = r.top - gap - h;
+    var top = up ? r.top - gap - menu.offsetHeight : start;
     menu.style.left = Math.round(left) + 'px';
     menu.style.top = Math.round(top) + 'px';
   }
@@ -923,7 +928,7 @@ function initLangMenu(buttons, opts) {
   function onKey(e) {
     var list = items(), i = list.indexOf(document.activeElement);
     if (e.key === 'Escape') { e.preventDefault(); close(true); }
-    else if (e.key === 'Tab') { close(false); }
+    else if (e.key === 'Tab') { close(true); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); list[(i + 1) % list.length].focus(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); list[(i - 1 + list.length) % list.length].focus(); }
     else if (e.key === 'Home') { e.preventDefault(); list[0].focus(); }
