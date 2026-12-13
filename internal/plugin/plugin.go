@@ -28,7 +28,7 @@ import (
 
 const (
 	pluginName                = "quota-monitor"
-	pluginVersion             = "0.11.8"
+	pluginVersion             = "0.11.9"
 	pluginAuthor              = "dohwi"
 	pluginRepo                = "https://github.com/dohwi/cliproxyapi-plugin-quota-monitor"
 	pluginSchemaVersion       = 6
@@ -3434,7 +3434,11 @@ func dashboardResponse() []byte {
 }
 
 func dashboardPageHeaders() map[string][]string {
-	h := map[string][]string{"Content-Type": {"text/html; charset=utf-8"}, "Cache-Control": {"no-store"}}
+	h := map[string][]string{
+		"Content-Type":            {"text/html; charset=utf-8"},
+		"Cache-Control":           {"no-store"},
+		"X-Quota-Monitor-Version": {pluginVersion},
+	}
 	for k, v := range dashboardSecurityHeaders {
 		h[k] = v
 	}

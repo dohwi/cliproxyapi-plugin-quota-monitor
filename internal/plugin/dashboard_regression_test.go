@@ -111,7 +111,7 @@ func TestRegressionDashboardHTMLFeatures(t *testing.T) {
 	}
 
 	for _, forbiddenUI := range []string{
-		"운영 상태", "op-panel", "quota-ring-arc", "quota-group-badge", "quota-bar-track", "role=\"meter\"",
+		"운영 상태", "op-panel", "quota-ring-arc", "quota-group-badge", "quota-bar-track", "quota-value-bar", "<progress", "<meter", `role="progressbar"`, "role=\"meter\"",
 		"badge-current", "--current-badge-", "최근 토큰 사용 계정",
 		"autoRefreshSelect", "qm_auto_refresh_interval", "setInterval",
 		"자동 갱신",

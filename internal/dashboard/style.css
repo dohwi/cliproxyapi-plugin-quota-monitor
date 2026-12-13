@@ -644,8 +644,6 @@
   .card-quota:has(> .quota-scoped) .quota-lock-time { font-size: 16px; line-height: 20px; }
   .card-quota:has(> .quota-scoped) .quota-lock-weekly { text-align: left; }
   .quota-scoped { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--divider); }
-  .quota-value-bar { grid-column: 1 / -1; grid-row: 3; display: block; height: 4px; margin-top: 3px; border-radius: 2px; overflow: hidden; background: var(--divider); }
-  .quota-value-bar > span { display: block; height: 100%; border-radius: inherit; }
 
   /* Gemini-only Antigravity cards (claude_supported=false): centre the single section evenly
      between the header divider and card bottom, matching GPT/Claude single-body cards. */

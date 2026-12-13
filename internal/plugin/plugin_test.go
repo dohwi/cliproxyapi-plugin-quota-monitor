@@ -1452,7 +1452,7 @@ func TestDashboardAndAssetsCarrySecurityHeaders(t *testing.T) {
 				t.Errorf("%s: CSP must not contain %q: %q", path, bad, csp)
 			}
 		}
-		for h, want := range map[string]string{"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "SAMEORIGIN", "Cache-Control": "no-store"} {
+		for h, want := range map[string]string{"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "SAMEORIGIN", "Cache-Control": "no-store", "X-Quota-Monitor-Version": pluginVersion} {
 			if got := first(page, h); got != want {
 				t.Errorf("%s: %s = %q, want %q", path, h, got, want)
 			}
