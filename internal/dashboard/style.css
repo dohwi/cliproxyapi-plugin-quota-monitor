@@ -106,7 +106,7 @@
   }
   /* Keep language controls in normal filter flow, below the host's floating tools. */
   .filter-language-field { flex: 0 0 auto; min-width: 0; display: inline-flex; align-items: center; gap: 6px; }
-  .lang-toggle, .theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: var(--filter-control-height); height: var(--filter-control-height); padding: 0; border: 1px solid var(--border); border-radius: var(--filter-control-radius); background: var(--bg-body); color: var(--muted); cursor: pointer; transition: background-color var(--motion-fast) ease-out, color var(--motion-fast) ease-out; }
+  .lang-toggle, .theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: var(--filter-control-height); height: var(--filter-control-height); padding: 0; border: 1px solid transparent; border-radius: var(--filter-control-radius); background: transparent; color: var(--muted); cursor: pointer; transition: background-color var(--motion-fast) ease-out, color var(--motion-fast) ease-out; }
   .lang-toggle:hover:not(:disabled), .theme-toggle:hover:not(:disabled) { background: var(--filter-control-hover-bg); color: var(--ctl); }
   .lang-toggle:disabled { background: var(--dis-bg); border-color: var(--dis-border); color: var(--dis-fg); cursor: progress; }
   .lang-toggle.is-spinning svg { animation: qm-spin .9s linear infinite; }
@@ -118,7 +118,9 @@
   /* Keep the 28px visual, but give pointer/touch a 40px hit area and a visible keyboard focus ring. */
   .card-refresh::after { content: ''; position: absolute; inset: -6px; }
   .account-card .card-refresh:focus-visible { outline: 2px solid var(--ctl); outline-offset: 2px; background: var(--row-hover); }
-  .account-card .card-refresh:hover:not(:disabled) { color: var(--text); background: var(--glass-on-card); border-color: var(--border); }
+  @media (hover: hover) {
+    .account-card .card-refresh:hover:not(:disabled) { color: var(--text); background: var(--glass-on-card); border-color: var(--border); }
+  }
   .card-refresh[aria-busy="true"] svg { animation: card-refresh-spin 0.9s linear infinite; }
   @keyframes card-refresh-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .card-refresh[aria-busy="true"] svg { animation: none; } }
@@ -212,7 +214,7 @@
   .ui-select-item[data-highlighted] { background: var(--row-hover); }
   :root[data-theme='dark'] .ui-select-item[data-highlighted] { background: #323238; }
   @media (max-width: 767px), (pointer: coarse) {
-    .ui-select-trigger, .ui-select-item { min-height: 44px; font-size: 16px; line-height: 24px; }
+    .ui-select-trigger, .ui-select-item { min-height: 40px; font-size: 16px; line-height: 24px; }
   }
   @media (prefers-reduced-motion: no-preference) {
     .ui-select-content { animation: select-in 100ms var(--motion-ease); }
@@ -398,17 +400,17 @@
     .container { width: 100%; }
     .dashboard-control-panel { padding: 12px; border-radius: 8px; }
     .toolbar { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: start; gap: 12px 10px; }
-    .dashboard-control-panel { --filter-control-height: 44px; }
+    .dashboard-control-panel { --filter-control-height: 40px; }
     .filter-field { width: 100%; max-width: 100%; justify-self: stretch; }
     .filter-endpoint-field { width: 100%; }
-    .lang-toggle, .theme-toggle { width: 44px; height: 44px; }
-    .auth-gate-form .input { font-size: 16px; line-height: 24px; height: 44px; }
-    .auth-gate-form .btn { height: 44px; }
+    .lang-toggle, .theme-toggle { width: 36px; height: 36px; }
+    .auth-gate-form .input { font-size: 16px; line-height: 24px; height: 40px; }
+    .auth-gate-form .btn { height: 40px; }
     .account-card > .card-heading .card-refresh { top: 0; right: 0; width: 40px; height: 40px; min-height: 40px; }
     .account-card[data-locked="true"]:not([data-provider="antigravity"]) > .card-heading .card-refresh { top: -10px; right: -10px; }
     .account-card .card-meta-left { padding-right: 40px; }
     .card-refresh::after { inset: 0; }
-    .filter-reset-button { min-height: 44px; }
+    .filter-reset-button { min-height: 40px; }
     .compact-select-wrap, .compact-select { width: 100%; min-width: 0; }
     .filter-status-field { width: 100%; }
     .filter-actions { flex-wrap: nowrap; }
@@ -787,7 +789,7 @@
   }
   .lang-menu .lang-menu-item { font-size: 15px; }
   @media (max-width: 767px), (pointer: coarse) {
-    .lang-menu .lang-menu-item { min-height: 44px; font-size: 16px; }
+    .lang-menu .lang-menu-item { min-height: 40px; font-size: 16px; }
   }
   :root[data-theme='dark'] .lang-menu { --lm-hover: #323238; }
   .lang-menu-item:hover, .lang-menu-item:focus-visible { background: var(--lm-hover); }

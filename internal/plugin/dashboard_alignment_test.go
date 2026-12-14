@@ -24,7 +24,7 @@ func TestDashboardCompactControlAlignment(t *testing.T) {
 		"margin: 0 0 12px; width: 100%; max-width: 100%; min-width: 0;",
 		"flex: 0 1 210px; width: 210px; max-width: 100%;", ".filter-status-field { flex-basis: 140px; width: 140px; }",
 		".filter-field label { display: block; margin-bottom: 8px; }",
-		".dashboard-control-panel { --filter-control-height: 44px; }", ".ui-select-trigger, .ui-select-item { min-height: 44px; font-size: 16px; line-height: 24px; }",
+		".dashboard-control-panel { --filter-control-height: 40px; }", ".ui-select-trigger, .ui-select-item { min-height: 40px; font-size: 16px; line-height: 24px; }",
 		"min-height: 226px;", "margin-top: 0; min-width: 0;",
 		`.cards-grid[data-count="0"] .text-empty { grid-column: 1 / -1; padding: 18px; }`,
 		`var columns = Math.min(4, Math.max(1, Math.floor((grid.getBoundingClientRect().width + 10) / 290)));`,
