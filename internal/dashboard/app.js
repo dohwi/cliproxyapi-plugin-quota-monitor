@@ -1811,7 +1811,7 @@ async function refreshAccounts(accountKey) {
     var response = await fetch(MGMT_BASE + '/data/refresh?confirm=1' + (accountKey ? '&account_key=' + encodeURIComponent(accountKey) : ''), {
       method: 'POST',
       redirect: 'error',
-      cache: 'no-store',
+      mode: 'same-origin', cache: 'no-store',
       credentials: 'omit',
       headers: { 'Authorization': 'Bearer ' + mgmtKey },
       signal: controller.signal
@@ -2065,7 +2065,7 @@ function loadDashboard(isInitial) {
     scheduleNextPoll(POLL_FALLBACK_STALE_MS);
   }
 
-  fetch(MGMT_BASE + '/data/accounts', { cache: 'no-store', credentials: 'omit', redirect: 'error', headers: { 'Authorization': 'Bearer ' + mgmtKey }, signal: controller ? controller.signal : undefined })
+  fetch(MGMT_BASE + '/data/accounts', { mode: 'same-origin', cache: 'no-store', credentials: 'omit', redirect: 'error', headers: { 'Authorization': 'Bearer ' + mgmtKey }, signal: controller ? controller.signal : undefined })
     .then(function(res) {
       clearFetchTimer();
       if (res.status === 401 || res.status === 403) throw authError();
