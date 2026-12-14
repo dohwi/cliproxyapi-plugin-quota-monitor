@@ -1,3 +1,5 @@
+<p align="center"><img src="logo.png" width="96" alt=""></p>
+
 <p align="center"><b>English</b> · <a href="README.ko.md">한국어</a></p>
 
 <div align="center">
