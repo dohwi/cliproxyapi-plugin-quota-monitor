@@ -38,7 +38,7 @@ func TestSafeGoRecoversAndRunsCleanup(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	got := logs()
-	if len(got) != 1 || !strings.HasPrefix(got[0], "plugin: test task panic: boom\n") || !strings.Contains(got[0], "goroutine") {
+	if len(got) != 1 || !strings.HasPrefix(got[0], "plugin: test task panic: string\n") || !strings.Contains(got[0], "goroutine") {
 		t.Fatalf("panic log = %q", got)
 	}
 }
@@ -145,7 +145,7 @@ func TestBackgroundCollectorPanicClosesDone(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("collector done channel not closed after panic")
 	}
-	if got := logs(); len(got) != 1 || !strings.Contains(got[0], "plugin: background collector panic: hook") {
+	if got := logs(); len(got) != 1 || !strings.Contains(got[0], "plugin: background collector panic: string") {
 		t.Fatalf("panic log = %q", got)
 	}
 }

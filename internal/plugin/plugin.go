@@ -1519,7 +1519,7 @@ func handleManagementHandle(raw []byte) []byte {
 	if method == "GET" && path == mgmtBase+"/data/accounts" {
 		// Dashboard data: sanitized (no auth_index), snapshot only, even when empty,
 		// expired, forced, or another collection is in flight. Management-authenticated.
-		return mgmtResponseNoStore(200, resourceSnapshot())
+		return mgmtResponse(200, resourceSnapshot())
 	}
 
 	if method == "POST" && path == mgmtBase+"/data/refresh" {
@@ -1527,14 +1527,14 @@ func handleManagementHandle(raw []byte) []byte {
 		// cooldown; it requires a confirmation query so a stray call never fans out
 		// upstream work. Snapshot GETs remain read-only.
 		if values := req.Query["confirm"]; len(values) != 1 || values[0] != "1" {
-			return mgmtResponseNoStore(400, errorBody("confirmation_required", "explicit confirmation required"))
+			return mgmtResponse(400, errorBody("confirmation_required", "explicit confirmation required"))
 		}
 		if values, present := req.Query["account_key"]; present {
 			if len(values) != 1 || strings.TrimSpace(values[0]) == "" || len(values[0]) > 512 {
-				return mgmtResponseNoStore(400, errorBody("invalid_account_key", "invalid account key"))
+				return mgmtResponse(400, errorBody("invalid_account_key", "invalid account key"))
 			}
 			code, body := refreshSingleAccount(values[0])
-			return mgmtResponseNoStore(code, body)
+			return mgmtResponse(code, body)
 		}
 		// Reserve before collection so failures and concurrent requests cannot
 		// bypass the global cooldown or fan out upstream work.
@@ -1543,7 +1543,7 @@ func handleManagementHandle(raw []byte) []byte {
 		at := now()
 		if !st.lastResourceRefreshAt.IsZero() && at.Sub(st.lastResourceRefreshAt) < forceCooldown {
 			st.mu.Unlock()
-			return mgmtResponseNoStore(429, errorBody("refresh_cooldown", "refresh cooldown"))
+			return mgmtResponse(429, errorBody("refresh_cooldown", "refresh cooldown"))
 		}
 		st.lastResourceRefreshAt = at
 		st.mu.Unlock()
@@ -1552,7 +1552,7 @@ func handleManagementHandle(raw []byte) []byte {
 		if result.err != nil {
 			body["error"], body["code"] = "refresh failed", "refresh_failed"
 		}
-		return mgmtResponseNoStore(200, body)
+		return mgmtResponse(200, body)
 	}
 
 	if method == "POST" && path == mgmtBase+"/refresh" {
@@ -3379,24 +3379,12 @@ func marshalJSON(v any) ([]byte, error) {
 	return []byte(out), nil
 }
 func mgmtResponse(status int, body any) []byte {
-	return mgmtResponseWithCache(status, body, false)
-}
-
-// mgmtResponseNoStore is mgmtResponse with Cache-Control: no-store set while the
-// envelope is built, so the already-encoded response is never parsed again.
-func mgmtResponseNoStore(status int, body any) []byte {
-	return mgmtResponseWithCache(status, body, true)
-}
-
-func mgmtResponseWithCache(status int, body any, noStore bool) []byte {
 	b, err := marshalJSON(body)
 	if err != nil {
 		b = []byte(`{"error":"response encoding failed","code":"internal_error"}`)
 	}
 	headers := map[string][]string{"Content-Type": {"application/json"}, "X-Content-Type-Options": {"nosniff"}}
-	if noStore {
-		headers["Cache-Control"] = []string{"no-store"}
-	}
+	headers["Cache-Control"] = []string{"no-store"}
 	return OKEnvelope(managementResponse{StatusCode: status, Headers: headers, Body: b})
 }
 

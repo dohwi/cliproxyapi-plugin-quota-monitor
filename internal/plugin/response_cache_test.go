@@ -23,7 +23,7 @@ func TestMgmtResponseNoStoreHeaders(t *testing.T) {
 		OK     bool
 		Result managementResponse
 	}
-	raw := mgmtResponseNoStore(429, map[string]string{"error": "x"})
+	raw := mgmtResponse(429, map[string]string{"error": "x"})
 	if err := json.Unmarshal(raw, &env); err != nil {
 		t.Fatal(err)
 	}
@@ -33,8 +33,8 @@ func TestMgmtResponseNoStoreHeaders(t *testing.T) {
 	}
 	var plain struct{ Result managementResponse }
 	_ = json.Unmarshal(mgmtResponse(200, map[string]string{}), &plain)
-	if _, ok := plain.Result.Headers["Cache-Control"]; ok {
-		t.Fatal("mgmtResponse must not set Cache-Control")
+	if h := plain.Result.Headers["Cache-Control"]; len(h) != 1 || h[0] != "no-store" {
+		t.Fatal("mgmtResponse must set Cache-Control")
 	}
 }
 
