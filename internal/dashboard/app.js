@@ -2567,8 +2567,8 @@ function renderAGFamilySection(family, windows) {
       var weeklyAria = t('q.weeklyLeft')+' '+weeklyValue+', '+weeklyCountdown;
       lockAria += ', '+weeklyAria;
       context = '<div class="ag-family-lock-context" role="group" aria-label="'+esc(weeklyAria)+'">'+esc(t('q.weeklyLeft'))+' <strong>'+esc(weeklyValue)+'</strong><span aria-hidden="true"> · </span><span class="quota-reset-weekly">'+esc(weeklyCountdown)+'</span></div>';
-    } else if (lockRole === 'long' && shortWin) {
-      var shortValue = shortRem===null?'—':fmtPct(shortRem);
+    } else if (shortRem !== null) {
+      var shortValue = fmtPct(shortRem);
       var shortCountdown = formatResetCountdownSeconds(resetSeconds(shortWin));
       var shortAria = t('q.fiveLeft')+' '+shortValue+', '+shortCountdown;
       lockAria += ', '+shortAria;
@@ -2583,7 +2583,7 @@ function renderAGFamilySection(family, windows) {
   }
   return '<section class="ag-family-section" aria-label="'+esc(sectionAria)+'">'
     +'<div class="ag-family-head" title="'+esc(familyLabel)+'">'+icon+'<span class="ag-family-name">'+esc(family === 'claude' ? 'Claude' : 'Gemini')+'</span></div>'
-    +'<div class="ag-family-limits">'+renderAGLimitItem(t('q.fiveHour'),shortWin)+renderAGLimitItem(t('q.weekly'),longWin)+'</div>'
+    +'<div class="ag-family-limits">'+(shortRem !== null ? renderAGLimitItem(t('q.fiveHour'),shortWin) : '')+renderAGLimitItem(t('q.weekly'),longWin)+'</div>'
     +'</section>';
 }
 

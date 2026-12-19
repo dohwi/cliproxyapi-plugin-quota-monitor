@@ -80,7 +80,25 @@ const agWeeklyOnly=[{name:'Gemini Models / Five Hour Limit Remaining',window_min
 assert(ctx.findAGWindow(agWeeklyOnly,'gemini','short')===null,'reported weekly period must override conflicting display name');
 assert(ctx.findAGWindow(agWeeklyOnly,'gemini','long')===agWeeklyOnly[0],'weekly bucket is not lost to its display name');
 const agWeeklyHTML=ctx.renderAGFamilySection('gemini',agWeeklyOnly);
-assert(agWeeklyHTML.includes('제공되지 않음') && (agWeeklyHTML.match(/80%/g)||[]).length===1,'unreported Antigravity 5h is an explicit placeholder, not a quota value');
+assert(!agWeeklyHTML.includes('5시간') && !agWeeklyHTML.includes('제공되지 않음') && (agWeeklyHTML.match(/80%/g)||[]).length===1,'weekly-only Antigravity omits the 5h row');
+for(const [family,name] of [['gemini','Gemini Models'],['claude','Claude and GPT models']]) {
+ const weekly={name:name+' / Weekly Limit Remaining',window_minutes:10080,remaining_percent:62};
+ const short={name:name+' / Five Hour Limit Remaining',window_minutes:300,reset_after_seconds:300};
+ const locked={...weekly,remaining_percent:0};
+ for(const extra of [[],[short]]) {
+  const html=ctx.renderAGFamilySection(family,[weekly,...extra]);
+  assert(html.includes('62%') && !html.includes('5시간') && !html.includes('제공되지 않음'),family+' omits absent or reset-only 5h');
+  const lock=ctx.renderAGFamilySection(family,[locked,...extra]);
+  assert(lock.includes('주간 제한') && !lock.includes('5시간') && !lock.includes('ag-family-lock-context'),family+' no unmeasured 5h lock context');
+ }
+ const zero={...short,remaining_percent:0};
+ const shortLock=ctx.renderAGFamilySection(family,[weekly,zero]);
+ assert(shortLock.includes('5시간 제한') && shortLock.includes('62%'),family+' measured 0 locks 5h and retains weekly');
+ const bothLocked=ctx.renderAGFamilySection(family,[locked,zero]);
+ assert(bothLocked.includes('5시간 잔여') && bothLocked.includes('0%'),family+' weekly lock retains measured 5h zero');
+}
+const plusWeekly=ctx.renderAntigravityQuota(agWeeklyOnly,{plan_type:'plus',claude_supported:false});
+assert(plusWeekly.includes('80%') && !plusWeekly.includes('5시간') && !plusWeekly.includes('제공되지 않음'),'Plus weekly-only card');
 assert(unifiedHTML.includes('44%') && unifiedHTML.includes('60%'),'unified percentages rendered');
 assert(ctx.claudeWindowKind({name:'7d_sonnet'})==='weekly-sonnet','7d_sonnet maps to weekly-sonnet');
 assert(ctx.claudeWindowKind({name:'5m'})===null,'5m is not a subscription window');
