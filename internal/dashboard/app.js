@@ -1040,7 +1040,7 @@ function normalizePlanType(provider, raw) {
     return (s === 'ultra' || s === 'max' || s === 'enterprise' || s === 'team' || s === 'pro' || s === 'free') ? s : '';
   }
   if (key === 'antigravity') {
-    return (s === 'ultra' || s === 'pro' || s === 'standard' || s === 'free') ? s : '';
+    return (s === 'ultra' || s === 'ultra-lite' || s === 'pro' || s === 'plus' || s === 'standard' || s === 'free') ? s : '';
   }
   if (key === 'mistral') {
     return (s === 'enterprise' || s === 'team' || s === 'pro' || s === 'edu' || s === 'free') ? s : '';
@@ -1053,7 +1053,7 @@ function formatPlanLabel(provider, plan) {
   var p = normalizePlanType(key, plan);
   if (!p) return '';
   if (key === 'antigravity') {
-    var agLabels = { ultra: 'AI Ultra', pro: 'AI Pro', standard: 'Standard', free: 'Free' };
+    var agLabels = { ultra: 'AI Ultra', 'ultra-lite': 'AI Ultra Lite', pro: 'AI Pro', plus: 'AI Plus', standard: 'Standard', free: 'Free' };
     return agLabels[p] || '';
   }
   if (key === 'mistral') {
@@ -1093,13 +1093,12 @@ function accountTierRank(acc) {
   var plan = normalizePlanType(key, acc && acc.plan_type);
   if (key === 'antigravity') {
     var pool = normalizeModelTier(acc && acc.model_tier);
-    var poolOffset = pool === 'lite' ? 4 : 0;
-    if (plan) {
-      if (plan === 'free') return 8;
-      var agRanks = { ultra: 0, pro: 1, standard: 2 };
-      return poolOffset + (agRanks[plan] !== undefined ? agRanks[plan] : 3);
-    }
-    return pool === 'full' ? 3 : pool === 'lite' ? 7 : 9;
+    var paidRanks = ['ultra', 'ultra-lite', 'pro', 'plus', 'standard'];
+    var poolSize = paidRanks.length + 1; // reserve last slot for unknown plan
+    if (plan === 'free') return 2 * poolSize;
+    if (!plan && !pool) return 2 * poolSize + 1;
+    var rank = paidRanks.indexOf(plan);
+    return (pool === 'lite' ? poolSize : 0) + (rank < 0 ? paidRanks.length : rank);
   }
   if (key === 'codex') {
     var codexRanks = { pro_500: 0, pro_200: 1, pro_100: 2, enterprise: 3, team: 4, edu: 5, plus: 6, k12: 7, go: 8, free: 9 };
@@ -2810,8 +2809,6 @@ function renderAccounts(accounts) {
     if (pKey === 'antigravity' && (modelTier === 'lite' || acc.claude_supported === false)) {
       if (planType === 'pro') {
         planDisplay = 'AI Pro Trial';
-      } else if (modelTier === 'lite' && !planDisplay) {
-        planDisplay = 'Trial/Free';
       }
     }
     var provHTML = providerIcon(acc.provider);

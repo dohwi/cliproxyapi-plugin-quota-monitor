@@ -599,6 +599,10 @@ func NormalizeAntigravityPlanType(raw string) string {
 	switch c {
 	case "ultra", "g1ultratier", "ultratier", "googleaiultra", "googleoneaiultra":
 		return "ultra"
+	case "ultralite", "g1ultralitetier", "ultralitetier", "googleaiultralite", "googleoneaiultralite", "aiultralite":
+		return "ultra-lite"
+	case "plus", "g1plustier", "plustier", "googleaiplus", "googleoneaiplus", "aiplus":
+		return "plus"
 	case "pro", "g1protier", "protier", "googleaipro", "googleoneaipro":
 		return "pro"
 	case "standard", "standardtier":
@@ -3433,6 +3437,15 @@ func (c *Client) FetchClaudePlan(ctx context.Context, account AccountQuota) (str
 // from a v1internal:loadCodeAssist response (paidTier takes precedence over
 // currentTier).
 func ParseAntigravityPlanType(data []byte) (string, error) {
+	plan, _, err := parseAntigravityPlan(data)
+	return plan, err
+}
+
+// ErrUnknownPaidTier distinguishes an authoritative but unrecognized paid tier
+// from missing enrichment so callers can discard a previously cached Free badge.
+var ErrUnknownPaidTier = errors.New("unknown Antigravity paid tier")
+
+func parseAntigravityPlan(data []byte) (string, bool, error) {
 	type tierObj struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
@@ -3444,25 +3457,30 @@ func ParseAntigravityPlanType(data []byte) (string, error) {
 		CurrentSnake  *tierObj `json:"current_tier"`
 	}
 	if err := json.Unmarshal(data, &root); err != nil {
-		return "", &APICallError{Kind: "parse"}
+		return "", false, &APICallError{Kind: "parse"}
 	}
-	for _, t := range []*tierObj{root.PaidTier, root.PaidTierSnake, root.CurrentTier, root.CurrentSnake} {
+	tiers := []*tierObj{root.CurrentTier, root.CurrentSnake}
+	paid := root.PaidTier != nil || root.PaidTierSnake != nil
+	if paid {
+		tiers = []*tierObj{root.PaidTier, root.PaidTierSnake}
+	}
+	for _, t := range tiers {
 		if t == nil {
 			continue
 		}
 		if plan := NormalizeAntigravityPlanType(t.ID); plan != "" {
-			return plan, nil
+			return plan, paid, nil
 		}
 		if plan := NormalizeAntigravityPlanType(t.Name); plan != "" {
-			return plan, nil
+			return plan, paid, nil
 		}
 	}
-	return "", nil
+	return "", paid, nil
 }
 
 // FetchAntigravityPlan makes an optional read-only call to
 // v1internal:loadCodeAssist to retrieve the account's Google One / Code Assist
-// subscription tier (ultra, pro, standard, free). Failures are non-fatal.
+// subscription tier (ultra, ultra-lite, pro, plus, standard, free). Failures are non-fatal.
 func (c *Client) FetchAntigravityPlan(ctx context.Context, account AccountQuota) (string, error) {
 	if strings.TrimSpace(account.AuthIndex) == "" {
 		return "", nil
@@ -3497,13 +3515,16 @@ func (c *Client) FetchAntigravityPlan(ctx context.Context, account AccountQuota)
 			}
 			continue
 		}
-		plan, parseErr := ParseAntigravityPlanType([]byte(r.Body))
+		plan, paid, parseErr := parseAntigravityPlan([]byte(r.Body))
 		if parseErr != nil {
 			lastErr = parseErr
 			continue
 		}
 		if plan != "" {
 			return plan, nil
+		}
+		if paid {
+			return "", ErrUnknownPaidTier
 		}
 	}
 	return "", lastErr

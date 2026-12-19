@@ -78,12 +78,16 @@ func tierRank(provider, plan string) int {
 		switch t {
 		case "ultra":
 			return 0
-		case "pro":
+		case "ultra-lite":
 			return 1
-		case "standard":
+		case "pro":
 			return 2
-		case "free":
+		case "plus":
 			return 3
+		case "standard":
+			return 4
+		case "free":
+			return 5
 		default:
 			return 99
 		}

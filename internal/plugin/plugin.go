@@ -28,7 +28,7 @@ import (
 
 const (
 	pluginName                = "quota-monitor"
-	pluginVersion             = "0.11.16"
+	pluginVersion             = "0.11.17"
 	pluginAuthor              = "dohwi"
 	pluginRepo                = "https://github.com/dohwi/cliproxyapi-plugin-quota-monitor"
 	pluginSchemaVersion       = 6
@@ -2330,7 +2330,9 @@ func probeAccountsProgressive(ctx context.Context, client *quotamonitor.Client, 
 		} else {
 			wins, err = client.FetchActiveQuota(probeCtx, *a)
 			if err == nil && pLower == "antigravity" {
-				if plan, planErr := client.FetchAntigravityPlan(probeCtx, *a); planErr == nil && plan != "" {
+				if plan, planErr := client.FetchAntigravityPlan(probeCtx, *a); errors.Is(planErr, quotamonitor.ErrUnknownPaidTier) {
+					a.PlanType = ""
+				} else if planErr == nil && plan != "" {
 					a.PlanType = plan
 				}
 			}

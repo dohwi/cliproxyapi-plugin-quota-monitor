@@ -26,9 +26,13 @@ func TestProbeAndSanitizePlansForAllProviders(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&req)
 			switch {
 			case strings.Contains(req.URL, "loadCodeAssist"):
-				if req.AuthIndex == "ag-free" {
+				switch req.AuthIndex {
+				case "ag-p", "ag-x":
+					id := map[string]string{"ag-p": "g1-plus-tier", "ag-x": "future-tier"}[req.AuthIndex]
+					_ = json.NewEncoder(w).Encode(quotamonitor.APICallResponse{StatusCode: 200, Body: `{"current_tier":{"id":"free-tier"},"paid_tier":{"id":"` + id + `"}}`})
+				case "ag-free":
 					_ = json.NewEncoder(w).Encode(quotamonitor.APICallResponse{StatusCode: 200, Body: `{"currentTier":{"id":"free-tier"}}`})
-				} else {
+				default:
 					_ = json.NewEncoder(w).Encode(quotamonitor.APICallResponse{StatusCode: 200, Body: `{"paidTier":{"id":"g1-ultra-tier"}}`})
 				}
 			case strings.Contains(req.URL, "retrieveUserQuotaSummary"):
@@ -65,6 +69,8 @@ func TestProbeAndSanitizePlansForAllProviders(t *testing.T) {
 
 	client := quotamonitor.NewClient(server.URL, "mgmt-key")
 	input := []quotamonitor.AccountQuota{
+		{Provider: "antigravity", AccountKey: "ag-p", AuthIndex: "ag-p", Account: "p@x", PlanType: "free"},
+		{Provider: "antigravity", AccountKey: "ag-x", AuthIndex: "ag-x", Account: "xag@x", PlanType: "free"},
 		{Provider: "antigravity", AccountKey: "ag-u", AuthIndex: "ag-ultra", Account: "u@x"},
 		{Provider: "antigravity", AccountKey: "ag-f", AuthIndex: "ag-free", Account: "f@x"},
 		{Provider: "claude", AccountKey: "cl-1", AuthIndex: "c1", Account: "c@x"},
@@ -72,12 +78,14 @@ func TestProbeAndSanitizePlansForAllProviders(t *testing.T) {
 	}
 
 	got, _, truncated := probeAccounts(context.Background(), client, input, nil, nil, true)
-	if truncated || len(got) != 4 {
+	if truncated || len(got) != len(input) {
 		t.Fatalf("probeAccounts got=%d truncated=%v", len(got), truncated)
 	}
 	safe := sanitizeAccounts(got)
 	wantPlans := map[string]string{
 		"ag-u": "ultra",
+		"ag-p": "plus",
+		"ag-x": "",
 		"ag-f": "free",
 		"cl-1": "ultra",
 		"cx-1": "team",
@@ -227,7 +235,7 @@ const claudeUltraCard = byId.accountsList.children[11];
 assert.strictEqual(claudeUltraCard.getAttribute('data-plan-type'), 'ultra');
 assert(findProvHTML(claudeUltraCard).includes('Claude') && findProvHTML(claudeUltraCard).includes('Ultra'), 'Claude Ultra badge: ' + findProvHTML(claudeUltraCard));
 
-// 2b. Antigravity limited-pool cards use official AI Pro Trial / Trial/Free / Free labels, never Lite.
+// 2b. Model capabilities alone cannot identify a free subscription.
 const agLimitedAccounts = [
   { account_key: 'ag-trial-pro', provider: 'antigravity', plan_type: 'pro', model_tier: 'lite', endpoint: 'direct', status: 'known', account: 'atp@x', windows: [{ name: 'Gemini Models / Five Hour Limit Remaining', remaining_percent: 90 }] },
   { account_key: 'ag-trial-unknown', provider: 'antigravity', plan_type: '', model_tier: 'lite', endpoint: 'direct', status: 'known', account: 'atu@x', windows: [{ name: 'Gemini Models / Five Hour Limit Remaining', remaining_percent: 90 }] },
@@ -239,8 +247,22 @@ const agTrialProHTML = findProvHTML(byId.accountsList.children[0]);
 const agTrialUnknownHTML = findProvHTML(byId.accountsList.children[1]);
 const agTrialFreeHTML = findProvHTML(byId.accountsList.children[2]);
 assert(agTrialProHTML.includes('AI Pro Trial') && !agTrialProHTML.includes('Lite'), 'AG pro limited badge: ' + agTrialProHTML);
-assert(agTrialUnknownHTML.includes('Trial/Free') && !agTrialUnknownHTML.includes('Lite'), 'AG unknown limited badge: ' + agTrialUnknownHTML);
+assert(!agTrialUnknownHTML.includes('prov-plan'), 'AG unknown limited badge: ' + agTrialUnknownHTML);
 assert(agTrialFreeHTML.includes('Free') && !agTrialFreeHTML.includes('Lite'), 'AG free limited badge: ' + agTrialFreeHTML);
+
+const plans = ['ultra', 'ultra-lite', 'pro', 'plus', 'standard', 'free'];
+for (const model_tier of ['full', 'lite']) {
+  const cards = plans.map(plan_type => ({...agLimitedAccounts[0], account_key: plan_type, plan_type, model_tier, claude_supported: false}));
+  const ordered = ctx.sortAccountsByEndpoint(cards.reverse());
+  assert.strictEqual(ordered.map(a => a.plan_type).join(), plans.join());
+  ctx.cachedAccounts = ordered;
+  ctx.renderAccounts(ordered);
+  for (const [i, label] of [[1, 'AI Ultra Lite'], [3, 'AI Plus']]) {
+    const card = byId.accountsList.children[i];
+    assert.strictEqual(card.getAttribute('data-plan-type'), plans[i]);
+    assert(findProvHTML(card).includes(label), findProvHTML(card));
+  }
+}
 
 // 3. Antigravity account with claude_supported=false hides Claude section on card (even with generic windows) and badges pro as AI Pro Trial.
 const trialNeonAcc = {

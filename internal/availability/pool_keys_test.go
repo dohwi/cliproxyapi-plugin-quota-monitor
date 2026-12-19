@@ -138,3 +138,11 @@ func TestAccountPoolKeysPartitionsByModelSet(t *testing.T) {
 		}
 	})
 }
+
+func TestAntigravitySubscriptionRank(t *testing.T) {
+	for want, plan := range []string{"ultra", "ultra-lite", "pro", "plus", "standard", "free"} {
+		if got := tierRank("antigravity", plan); got != want {
+			t.Errorf("rank(%s) = %d, want %d", plan, got, want)
+		}
+	}
+}
