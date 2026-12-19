@@ -2701,7 +2701,7 @@ function alignAccountGrid() {
   if (!grid || !grid.style || !grid.getBoundingClientRect) return;
   // Preserve card width when filtering down to a few accounts; leave empty columns.
   var columns = Math.min(4, Math.max(1, Math.floor((grid.getBoundingClientRect().width + 10) / 290)));
-  grid.style.setProperty('grid-template-columns', 'repeat(' + columns + ', minmax(0, 1fr))');
+  grid.dataset.columns = columns;
 }
 
 // Include the displayed clock values so a tick only invalidates affected cards.

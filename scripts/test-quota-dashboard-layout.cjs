@@ -262,17 +262,17 @@ accounts.forEach((account, i) => {
           const quota = c.querySelector(':scope > .card-quota');
           const style = quota ? getComputedStyle(quota) : null;
           const block = quota && quota.firstElementChild;
-          const topSpace = block ? rect(block).top - rect(quota).top : 0;
-          const bottomSpace = block ? rect(quota).bottom - rect(block).bottom : 0;
+          const heading = c.querySelector(':scope > .card-heading');
+          const pending = !!quota?.querySelector('.quota-pending');
           return {
-            balancedSpace: !!block && Math.abs(topSpace - bottomSpace) <= 1.5,
             hasQuotaWrapper: !!quota,
-            isCentered: style ? ['flex-start', 'flow-start', 'start', 'center'].includes(style.justifyContent) : false,
-            isFlexColumn: style ? (style.display === 'flex' && style.flexDirection === 'column') : false,
+            bodyGap: heading && block ? rect(block).top - rect(heading).bottom : null,
+            topAligned: !pending && style?.display === 'flex' && style.flexDirection === 'column' && style.justifyContent === 'normal',
+            pending,
           };
         });
 
-        // Credit summary checks: direct final card child, margin-top: 0, bottom within padding, no dead space, no overlap
+        // Credits directly follow the quota body without overlap or a bottom anchor.
         const creditCards = [...document.querySelectorAll('.account-card')].filter(c => c.querySelector('.credit-summary'));
         const creditSummaryChecks = creditCards.map(c => {
           const lastChild = c.lastElementChild;
@@ -286,41 +286,40 @@ accounts.forEach((account, i) => {
           const bottomGap = cardRect.bottom - borderBottom - paddingBottom - creditRect.bottom;
           const prevSibling = lastChild.previousElementSibling;
           const prevRect = prevSibling ? rect(prevSibling) : null;
-          const noOverlap = prevRect ? (creditRect.top >= prevRect.bottom - 1) : true;
+          const gap = prevRect ? creditRect.top - prevRect.bottom : null;
           return {
             isDirectFinalChild: isCredit,
             marginTopZero: creditStyle.marginTop === '0px',
-            // Credits travel with the quota values as one centred block: they must sit inside the card
-            // padding box and directly follow the values (no overlap), not be pinned to the card bottom.
             bottomWithinPadding: bottomGap >= -1.5,
-            noOverlap,
+            gap,
           };
         });
 
-        const agSingleChecks = [...document.querySelectorAll('.account-card[data-provider="antigravity"]')].map(c => {
-          const single = !!c.querySelector('.ag-family-stack.is-single');
-          const quota = c.querySelector(':scope > .card-quota');
-          const heading = c.querySelector(':scope > .card-heading');
-          const stack = c.querySelector('.ag-family-stack');
-          const cardStyle = getComputedStyle(c);
-          const quotaStyle = quota ? getComputedStyle(quota) : null;
-          const borderBottom = parseFloat(cardStyle.borderBottomWidth);
-          const topGap = heading && stack ? rect(stack).top - rect(heading).bottom : 0;
-          const bottomGap = stack ? (rect(c).bottom - borderBottom) - rect(stack).bottom : 0;
-          return {
-            key: c.dataset.accountKey || '',
-            single,
-            justifyContent: quotaStyle ? quotaStyle.justifyContent : '',
-            topGap,
-            bottomGap,
-          };
-        });
-
+        const grid = document.querySelector('.cards-grid');
+        const gridRect = rect(grid);
         const rowMap = new Map();
-        [...document.querySelectorAll('.account-card')].forEach(el => { const r = rect(el); const k = Math.round(r.top); (rowMap.get(k) || rowMap.set(k, []).get(k)).push(r.height); });
-        const heights = [...rowMap.values()].map(h => Math.max(...h) - Math.min(...h));
+        for (const card of grid.querySelectorAll('.account-card')) {
+          const r = rect(card);
+          if (!rowMap.has(r.top)) rowMap.set(r.top, []);
+          rowMap.get(r.top).push(r);
+        }
+        const rows = [...rowMap.values()];
+        const heights = rows.map(row => Math.max(...row.map(r => r.height)) - Math.min(...row.map(r => r.height)));
+        const firstRow = rows[0];
+        const edges = [gridRect.left, gridRect.right];
+        const wholeCards = rows.flat().every(r => [r.left, r.top, r.width, r.height].every(Number.isInteger));
+        const gaps = rows.flatMap(row => row.slice(1).map((r, i) => r.left - row[i].right));
+        const columnWidthSpread = Math.max(...firstRow.map(r => r.width)) - Math.min(...firstRow.map(r => r.width));
+        const trackDetails = [grid.dataset.columns, getComputedStyle(grid).gridTemplateColumns, firstRow.map(r => r.width)];
+        const filled = firstRow[0].left === gridRect.left && firstRow.at(-1).right === gridRect.right;
+        const sizes = selector => [...document.querySelectorAll(selector)].map(el => rect(el).height).filter(Boolean);
+        const controlHeights = {
+          header: sizes('.page-heading-actions button'),
+          filter: sizes('.ui-select-trigger,.filter-reset-button'),
+          card: sizes('.card-refresh'),
+        };
         const clips = [...document.querySelectorAll('.quota-value-label,.quota-value-number,.quota-value-reset,.ag-limit-label,.ag-limit-value,.ag-limit-reset,.credit-reset-expiry-text,.credit-api-summary')].filter(el => el.clientWidth && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)).map(el => el.className);
-        return {alignments, heights, clips, recentBorder, nonCurrentBorders, headingChecks, quotaWrappers, creditSummaryChecks, agSingleChecks, overflow: document.documentElement.scrollWidth > innerWidth + 1};
+        return {alignments, heights, clips, recentBorder, nonCurrentBorders, headingChecks, quotaWrappers, creditSummaryChecks, edges, wholeCards, gaps, columnWidthSpread, trackDetails, filled, controlHeights, overflow: document.documentElement.scrollWidth > innerWidth + 1};
       });
       assert(!result.overflow && !result.clips.length, `overflow/clipping at ${width}: ${JSON.stringify(result.clips)}`);
       assert.equal(result.recentBorder.width, '2px', `${width}px: recent account border is a 2px brand-blue outline`);
@@ -343,9 +342,8 @@ accounts.forEach((account, i) => {
       }));
       assert.equal(lockTitles.length, 2, `${width}px: both locked fixtures must have a title`);
       for (const title of lockTitles) {
-        // The padlock is now a filled badge (16px glyph + 3px padding) that must still sit on the same line,
-        // directly in front of the limit name, and be at least as large as the old 14px icon.
-        assert(title && title.sameLine && title.gap >= 4 && title.gap <= 10 && title.size >= 14 && !title.standalone,
+        // The padlock stays on the same line, directly in front of the limit name.
+        assert(title && title.sameLine && title.gap === 4 && title.size === 14 && !title.standalone,
           `${width}px: lock badge must sit immediately beside the restriction title`);
       }
 
@@ -355,8 +353,10 @@ accounts.forEach((account, i) => {
       }
       for (const q of result.quotaWrappers) {
         assert(q.hasQuotaWrapper, `${width}px: card must have .card-quota wrapper`);
-        assert(q.isCentered && q.isFlexColumn, `${width}px: .card-quota must be a flex column (top-aligned, or centred for single-window cards)`);
-        // Content is top-aligned by design: spare height collects below the content, not split around it.
+        if (!q.pending) {
+          assert(q.topAligned, `${width}px: quota rows must start at the top for every provider`);
+          assert.equal(q.bodyGap, 8, `${width}px: first quota block must sit 8px below the divider`);
+        }
       }
 
       // Credit summary assertions: direct final child, margin-top:0, bottom anchored within padding, no overlaps
@@ -365,20 +365,17 @@ accounts.forEach((account, i) => {
         assert(cs.isDirectFinalChild, `${width}px: credit-summary must be direct final card child`);
         assert(cs.marginTopZero, `${width}px: credit-summary margin-top must be 0`);
         assert(cs.bottomWithinPadding, `${width}px: credit-summary must stay inside the card padding box`);
-        assert(cs.noOverlap, `${width}px: credit-summary must not overlap preceding siblings`);
+        assert.equal(cs.gap, 8, `${width}px: credits must sit directly below the quota body`);
       }
-      const singleAg = result.agSingleChecks.filter(a => a.single);
-      const dualAg = result.agSingleChecks.filter(a => !a.single);
-      assert(singleAg.length > 0 && dualAg.length > 0, `${width}px: fixture must exercise both Gemini-only and dual-family Antigravity cards`);
-      for (const a of singleAg) {
-        assert.equal(a.justifyContent, 'center', `${width}px: Gemini-only Antigravity card (${a.key}) must vertically centre .card-quota`);
-        assert(Math.abs(a.topGap - a.bottomGap) <= 1.5, `${width}px: Gemini-only Antigravity card (${a.key}) must split vertical space evenly (top=${a.topGap.toFixed(1)}, bottom=${a.bottomGap.toFixed(1)})`);
-        if (width >= 560) {
-          assert(a.topGap > 20 && a.bottomGap > 20, `${width}px: Gemini-only Antigravity card (${a.key}) must actually exercise free-space centering (top=${a.topGap.toFixed(1)}, bottom=${a.bottomGap.toFixed(1)})`);
-        }
-      }
-      for (const a of dualAg) {
-        assert.ok(['flex-start', 'flow-start', 'start', 'normal'].includes(a.justifyContent), `${width}px: dual-family Antigravity card (${a.key}) must keep top alignment`);
+      const gutter = width < 768 ? 12 : 16;
+      const left = Math.floor(Math.max(0, width - 1080) / 2) + gutter;
+      assert.deepEqual(result.edges, [left, width - left], `${width}px: use the shared content column`);
+      assert(result.wholeCards && result.filled && result.gaps.every(gap => gap === 8) && result.columnWidthSpread <= 1,
+        `${width}px: fill the row with whole-pixel tracks and equal 8px gutters (${result.wholeCards}, ${result.filled}, ${result.gaps}, ${result.columnWidthSpread}, ${result.edges}, ${result.trackDetails})`);
+      const mobile = width <= 640;
+      for (const [group, height] of Object.entries({header: mobile ? 36 : 32, filter: mobile ? 40 : 32, card: mobile ? 36 : 28})) {
+        assert(result.controlHeights[group].length && result.controlHeights[group].every(h => h === height),
+          `${width}px: ${group} controls must be ${height}px`);
       }
       assert(Math.max(...result.heights) <= 1, `cards sharing a row must share a height at ${width}`);
       result.alignments.forEach(row => assert(row.left <= 1 && row.right <= 1, `${width}px misaligned ${JSON.stringify(row)}`));

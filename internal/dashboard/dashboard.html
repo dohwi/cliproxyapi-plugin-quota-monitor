@@ -131,7 +131,8 @@ function enhanceSelect(select) {
   trigger.setAttribute('aria-expanded', 'false');
   trigger.setAttribute('aria-label', select.getAttribute('aria-label'));
   const value = document.createElement('span');
-  trigger.append(value, icon('M6 9l6 6 6-6', 16));
+  // The 4× crop shows the chevron ink needs 0.5px to share the label’s centerline.
+  trigger.append(value, icon('M6 9.85l6 6 6-6', 14));
   select.before(trigger);
   select.hidden = true;
   select.tabIndex = -1;

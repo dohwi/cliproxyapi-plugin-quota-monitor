@@ -9,7 +9,7 @@ import (
 
 func TestDashboardUniformCardsAndWrapping(t *testing.T) {
 	for _, token := range []string{
-		"grid-auto-rows: 1fr;",
+		".cards-grid { display: grid; align-items: stretch; gap: 8px;",
 		"grid-template-rows: auto auto;",
 		".quota-value-number { width: 64px; font-size: 16px; line-height: 24px;",
 		".ag-limit-value { font-size: 14px; line-height: 20px;",
@@ -26,7 +26,7 @@ func TestDashboardUniformCardsAndWrapping(t *testing.T) {
 		".quota-lock-title { display: inline-flex; align-items: center; justify-content: center; gap: 5px;",
 		`<div class="quota-lock-title"><svg class="quota-lock-icon"`,
 		`.account-card[data-locked="true"] > .credit-summary { filter: grayscale(1); }`,
-		".card-quota { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: flex-start;",
+		".card-quota { display: flex; flex-direction: column;",
 		"heading.appendChild(header);", "heading.appendChild(freshnessEl.firstChild);",
 		"quotaBody.appendChild(lockEl);", "quotaBody.appendChild(noWin);",
 
@@ -95,18 +95,18 @@ func TestDashboardGridWidthIndependentOfFilteredCount(t *testing.T) {
 	script := `
 const vm = require('vm');
 const source = process.argv[1].match(/function alignAccountGrid\(\) \{[\s\S]*?\n\}/)[0];
-let width = 1300, count = 8, columns;
-const grid = { style: { setProperty(key, value) { columns = value; } },
+let width = 1300, count = 8;
+const grid = { style: {}, dataset: {},
   getBoundingClientRect() { return {width}; }, getAttribute() { return String(count); } };
 const context = { document: { getElementById() { return grid; } } };
 vm.createContext(context); vm.runInContext(source, context);
 for (const n of [8, 3, 2, 1, 0]) {
   count = n; context.alignAccountGrid();
-  if (columns !== 'repeat(4, minmax(0, 1fr))') throw new Error('filter changed card width: '+columns);
+  if (Number(grid.dataset.columns) !== 4) throw new Error('filter changed card width: '+grid.dataset.columns);
 }
 for (const [w, expected] of [[250, 1], [590, 2], [900, 3], [1300, 4], [1800, 4]]) {
   width = w; context.alignAccountGrid();
-  if (columns !== 'repeat('+expected+', minmax(0, 1fr))') throw new Error('responsive capacity: '+columns);
+  if (Number(grid.dataset.columns) !== expected) throw new Error('responsive capacity: '+grid.dataset.columns);
 }
 console.log('OK_GRID_WIDTH');
 `

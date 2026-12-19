@@ -10,15 +10,14 @@ import (
 // TestDashboardRegressionTokens verifies required static tokens for CSS, accessibility, and timeout.
 func TestDashboardRegressionTokens(t *testing.T) {
 	tokens := []string{
-		"grid-auto-rows: 1fr;",
-		"min-height: 226px",
+		".cards-grid { display: grid; align-items: stretch; gap: 8px;",
 		"height: 100%",
 		".quota-groups { display: flex; flex-direction: column; gap: 5px; margin-top: 0; min-width: 0; }",
 		".quota-group { min-width: 0; margin-top: 0; padding: 6px 0 0;",
-		".card-header { display: block; min-width: 0; min-height: 38px; }",
+		".card-header { display: block; min-width: 0; min-height: 44px; }",
 		".quota-lock-state { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 58px;",
-		".card-heading { display: flex; flex-direction: column; gap: 6px; min-width: 0; }",
-		".card-quota { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: flex-start; min-width: 0; }",
+		".card-heading { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; }",
+		".card-quota { display: flex; flex-direction: column; min-width: 0; }",
 		".credit-summary { display: flex; flex-direction: column; align-items: stretch;",
 		"staleNoticeBox",
 		"accountStatusLive",
@@ -84,11 +83,11 @@ func TestRegressionDashboardHTMLFeatures(t *testing.T) {
 		"b.ai",
 		"esc(str)",
 		"getCanonicalStatus(acc)",
-		"repeat(auto-fill, minmax(min(100%, 245px), 1fr))",
+		`data-columns="3"`,
 		"percentageState",
 		"남은",
-		"padding: 0 14px 16px;",
-		"padding: 0 10px 12px;",
+		"padding: var(--dashboard-top-offset) 16px 16px;",
+		"padding-inline: 12px;",
 		"남은 쿼터",
 		"effectiveUsed",
 		"fmtPct",
@@ -1211,7 +1210,7 @@ func TestDashboardCompactFilterAndOverlayShadows(t *testing.T) {
 		}
 	}
 	for _, required := range []string{
-		"--filter-control-height: 38px;", "--filter-control-radius: 8px;", "--filter-control-border: var(--border);",
+		"--filter-control-height: 32px;", "--filter-control-radius: 6px;", "--filter-control-border: var(--border);",
 		"--filter-control-focus: var(--ctl);", "--filter-label-color: var(--muted);", "--filter-gap: 8px;",
 		`id="providerFilter" class="compact-select"`, `id="endpointFilter" class="compact-select"`, `id="statusFilter" class="compact-select"`,
 		`id="resetFiltersBtn"`, "appearance: none;", "outline: 2px solid var(--ctl);", "@media (max-width: 359px)",

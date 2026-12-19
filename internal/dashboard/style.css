@@ -33,8 +33,10 @@
     --dis-fg: #8f8f99;
     --err: #dc2626;
     --radius: 8px;
-    --filter-control-height: 38px;
-    --filter-control-radius: 8px;
+    --filter-control-height: 32px;
+    --header-control-size: 32px;
+    --card-control-size: 28px;
+    --filter-control-radius: 6px;
     --filter-control-border: var(--border);
     --filter-control-bg: var(--bg-body);
     --filter-control-hover-bg: var(--row-hover);
@@ -80,7 +82,6 @@
   @font-face { font-family: 'Manrope'; src: url('/v0/resource/plugins/quota-monitor/assets/manrope-variable.woff2') format('woff2'); font-style: normal; font-weight: 400 800; font-display: swap; unicode-range: U+0000-024F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF; }
   @font-face { font-family: 'SUIT'; src: url('/v0/resource/plugins/quota-monitor/assets/suit-regular.woff2') format('woff2'); font-style: normal; font-weight: 400; font-display: swap; }
   @font-face { font-family: 'SUIT'; src: url('/v0/resource/plugins/quota-monitor/assets/suit-semibold.woff2') format('woff2'); font-style: normal; font-weight: 600; font-display: swap; }
-  html { scrollbar-gutter: stable; }
   body {
     background-color: var(--bg-body);
     color: var(--text);
@@ -88,25 +89,22 @@
     font-size: 13px;
     line-height: 20px;
     word-break: keep-all;
-    padding: 0 14px 16px;
     font-variant-numeric: tabular-nums;
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .container { max-width: 1480px; margin: 0 auto; padding-top: var(--dashboard-top-offset); min-width: 0; }
+  .container { max-width: 1080px; margin: 0 auto; padding: var(--dashboard-top-offset) 16px 16px; min-width: 0; }
   .page-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; margin-bottom: 16px; min-width: 0; }
   /* Header: one row, logo + title on the left and language/theme on the right. */
   .page-heading { grid-template-areas: "brand actions"; }
   .page-heading-brand { grid-area: brand; display: flex; align-items: center; gap: 12px; min-width: 0; }
   .page-logo { flex: none; width: 40px; height: 40px; border-radius: 8px; object-fit: contain; }
-  .page-heading-actions { grid-area: actions; display: inline-flex; align-items: center; gap: 8px; flex: none; }
+  .page-heading-actions { grid-area: actions; display: inline-flex; align-items: center; gap: 8px; flex: none; margin-inline-end: calc((16px - var(--header-control-size)) / 2); } /* Bleed the hit box so the theme glyph aligns with the content edge. */
   .page-heading h1 { font-size: 26px; font-weight: 700; letter-spacing: -.04em; line-height: 32px; }
   @media (max-width: 767px) {
     .page-heading h1 { font-size: 20px; line-height: 24px; }
   }
-  /* Keep language controls in normal filter flow, below the host's floating tools. */
-  .filter-language-field { flex: 0 0 auto; min-width: 0; display: inline-flex; align-items: center; gap: 6px; }
-  .lang-toggle, .theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: var(--filter-control-height); height: var(--filter-control-height); padding: 0; border: 1px solid transparent; border-radius: var(--filter-control-radius); background: transparent; color: var(--muted); cursor: pointer; transition: background-color var(--motion-fast) ease-out, color var(--motion-fast) ease-out; }
+  .lang-toggle, .theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: var(--header-control-size); height: var(--header-control-size); padding: 0; border: 1px solid transparent; border-radius: var(--filter-control-radius); background: transparent; color: var(--muted); cursor: pointer; transition: background-color var(--motion-fast) ease-out, color var(--motion-fast) ease-out; }
   @media (hover: hover) {
     .lang-toggle:hover:not(:disabled), .theme-toggle:hover:not(:disabled) { background: var(--filter-control-hover-bg); color: var(--ctl); }
   }
@@ -114,11 +112,15 @@
   .lang-toggle.is-spinning svg { animation: qm-spin .9s linear infinite; }
   @keyframes qm-spin { to { transform: rotate(360deg); } }
   .lang-toggle:focus-visible, .theme-toggle:focus-visible { outline: 2px solid var(--ctl); outline-offset: 2px; }
-  .lang-toggle svg, .theme-toggle svg { display: block; pointer-events: none; }
-  .account-card > .card-heading .card-refresh { position: absolute; top: 6px; right: 6px; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: var(--btn-h); height: var(--btn-h); min-height: var(--btn-h); padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); }
+  .lang-toggle svg, .theme-toggle svg { display: block; flex: none; width: 16px; height: 16px; pointer-events: none; }
+  .account-card > .card-heading .card-refresh {
+    /* Center on the 24px identity line; bleed the hit box to align its glyph with the right inset. */
+    position: absolute; top: calc((24px - var(--card-control-size)) / 2); right: calc((16px - var(--card-control-size)) / 2);
+    z-index: 1; display: inline-flex; align-items: center; justify-content: center;
+    width: var(--card-control-size); height: var(--card-control-size); min-height: var(--card-control-size);
+    padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted);
+  }
   .card-refresh svg { width: 16px; height: 16px; flex-shrink: 0; }
-  /* Keep the 28px visual, but give pointer/touch a 40px hit area and a visible keyboard focus ring. */
-  .card-refresh::after { content: ''; position: absolute; inset: -6px; }
   .account-card .card-refresh:focus-visible { outline: 2px solid var(--ctl); outline-offset: 2px; background: var(--row-hover); }
   @media (hover: hover) {
     .account-card .card-refresh:hover:not(:disabled) { color: var(--text); background: var(--glass-on-card); border-color: var(--border); }
@@ -134,7 +136,7 @@
   .card-refresh-status { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
   .card-refresh-status:empty { display: none; }
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 12px; }
-  .btn { background-color: var(--ctl); color: var(--ctl-fg); border: 1px solid transparent; min-height: var(--btn-h); padding: 4px 12px; font-size: 13px; font-weight: 500; border-radius: 6px; cursor: pointer; transition: background-color var(--motion-fast) ease-out; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; font-family: inherit; line-height: 20px; }
+  .btn { background-color: var(--ctl); color: var(--ctl-fg); border: 1px solid transparent; min-height: var(--btn-h); padding: 4px 12px; font-size: 13px; font-weight: 500; border-radius: 6px; cursor: pointer; transition: background-color var(--motion-fast) ease-out; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; font-family: inherit; line-height: 20px; }
   .btn, .card-refresh, .input { transition: background-color var(--motion-fast) ease-out, color var(--motion-fast) ease-out, border-color var(--motion-fast) ease-out; }
   @media (hover: hover) {
     .btn:hover:not(:disabled) { background-color: var(--ctl-hover); }
@@ -148,13 +150,12 @@
   .input[aria-invalid="true"] { border-color: var(--err); }
   .input:focus-visible { outline: 2px solid var(--ctl); outline-offset: -1px; }
   .btn:focus-visible { outline: 2px solid var(--ctl); outline-offset: 2px; }
-  .warning-box, .error-box, .stale-notice { min-height: 40px; display: flex; align-items: center; }
+  .warning-box, .error-box, .stale-notice { min-height: 42px; display: flex; align-items: center; /* 40px interior plus two hairlines. */ }
   .stale-notice .btn { min-height: var(--btn-h); padding: 3px 10px; border-radius: 6px; }
   .warning-box { background-color: var(--status-warning-bg); border: 1px solid var(--status-warning-border); color: var(--status-warning-text); padding: 8px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; line-height: 20px; }
   .error-box { background-color: var(--status-error-bg); border: 1px solid var(--status-error-border); color: var(--status-error-text); padding: 8px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; line-height: 20px; }
   .stale-notice { background-color: var(--status-warning-bg); border: 1px solid var(--status-warning-border); color: var(--status-warning-text); padding: 8px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   /* Management-key gate: centered in the viewport below the 88px top clearance until a key is accepted. */
-  body.auth-gate-open { padding-bottom: 0; }
   body.auth-gate-open .container { min-height: 100dvh; display: flex; flex-direction: column; padding-bottom: var(--dashboard-top-offset); }
   .auth-gate { width: 100%; max-width: 560px; margin: auto; padding: 16px; background: var(--bg-group); border: 1px solid var(--group-border); border-radius: 8px; }
   .auth-gate h2 { font-size: 16px; line-height: 24px; font-weight: 700; }
@@ -176,18 +177,20 @@
   /* One top control panel for filters and manual refresh. */
   #dashboardContent { background: transparent; border: 0; padding: 0; min-width: 0; }
   .dashboard-control-panel { padding: 12px; background: var(--bg-group); border: 1px solid var(--group-border); border-radius: 8px; margin: 0 0 12px; width: 100%; max-width: 100%; min-width: 0; }
-  .toolbar { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: end; gap: var(--filter-gap); min-width: 0; }
-  .filter-field { flex: 0 1 210px; width: 210px; max-width: 100%; min-width: 0; position: relative; }
-  .filter-endpoint-field { flex-basis: 175px; width: 175px; }
+  .toolbar { display: grid; align-items: end; gap: var(--filter-gap); min-width: 0; }
+  .filter-field { min-width: 0; }
   .filter-endpoint-field[hidden] { display: none; }
-  .filter-status-field { flex-basis: 140px; width: 140px; }
   .filter-field label { display: block; margin-bottom: 8px; }
-  /* Wide screens: the three selects share the free width and the buttons sit at the right end,
-     so the card is filled edge to edge instead of leaving the right half empty. */
   @media (min-width: 768px) {
-    .toolbar { flex-wrap: nowrap; }
-    .toolbar .filter-field, .toolbar .filter-endpoint-field, .toolbar .filter-status-field { flex: 1 1 0; width: auto; min-width: 120px; }
-    .toolbar .filter-actions { flex: 0 0 auto; flex-wrap: nowrap; margin-left: 4px; }
+    .toolbar {
+      --reset-width: 112px;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) var(--reset-width);
+      grid-template-columns: round(nearest, calc((100% - var(--reset-width) - 2 * var(--filter-gap)) / 2), 1px) minmax(0, 1fr) var(--reset-width);
+    }
+    .toolbar:has(.filter-endpoint-field:not([hidden])) {
+      grid-template-columns: repeat(3, minmax(0, 1fr)) var(--reset-width);
+      grid-template-columns: repeat(2, round(nearest, calc((100% - var(--reset-width) - 3 * var(--filter-gap)) / 3), 1px)) minmax(0, 1fr) var(--reset-width);
+    }
   }
   .filter-label, .filter-field label { color: var(--filter-label-color); font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; text-align: left; }
   .compact-select-wrap { position: relative; min-width: 0; }
@@ -197,8 +200,8 @@
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
     width: 100%; min-width: 0; height: var(--filter-control-height); padding: 0 8px 0 12px;
     appearance: none; background: var(--bg-body); color: var(--text); cursor: pointer;
-    border: 1px solid var(--border); border-radius: 8px; text-align: start;
-    font: inherit; font-size: 15px; font-weight: 400; line-height: 20px;
+    border: 1px solid var(--border); border-radius: var(--filter-control-radius); text-align: start;
+    font: inherit; font-size: 14px; font-weight: 400; line-height: 20px;
     transition: background-color var(--motion-fast) ease-out;
   }
   .ui-select-trigger > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -221,7 +224,7 @@
   .ui-select-item svg { position: absolute; right: 10px; }
   .ui-select-item[data-highlighted] { background: var(--row-hover); }
   :root[data-theme='dark'] .ui-select-item[data-highlighted] { background: #323238; }
-  @media (max-width: 767px), (pointer: coarse) {
+  @media (max-width: 640px), (pointer: coarse) {
     .ui-select-trigger, .ui-select-item { min-height: 40px; font-size: 16px; line-height: 24px; }
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -230,29 +233,46 @@
     @keyframes select-in { from { opacity: 0; transform: translateY(var(--select-y, -4px)); } }
   }
   .filter-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: var(--filter-gap); min-width: 0; }
-  .filter-actions .filter-reset-button { width: auto; min-width: 112px; white-space: nowrap; }
+  .filter-actions .filter-reset-button { width: 100%; white-space: nowrap; }
   .manual-refresh-status:empty { display: none; }
   .manual-refresh-status { margin-top: 8px; color: var(--muted); font-size: 13px; text-align: left; }
-  .filter-reset-button { min-height: var(--filter-control-height); height: var(--filter-control-height); padding: 0 13px; border: 1px solid var(--filter-control-border); border-radius: var(--filter-control-radius); background: var(--filter-control-bg); color: var(--text); font-family: inherit; font-size: 14px; font-weight: 600; line-height: 20px; justify-content: center; }
+  .filter-reset-button { min-height: var(--filter-control-height); height: var(--filter-control-height); padding: 0 8px; border: 1px solid var(--filter-control-border); border-radius: var(--filter-control-radius); background: var(--filter-control-bg); color: var(--text); font-family: inherit; font-size: 14px; font-weight: 600; line-height: 20px; justify-content: center; }
   @media (hover: hover) {
     .filter-reset-button:hover:not(:disabled) { background: var(--row-hover); border-color: var(--border); }
   }
   .filter-reset-button:focus-visible { outline: 2px solid var(--ctl); outline-offset: 2px; }
 
 
-  /* All rows share the tallest content-driven card height, including sparse states. */
-  .cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 245px), 1fr)); grid-auto-rows: 1fr; align-items: stretch; gap: 10px; }
-  @media (min-width: 1280px) { .cards-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-  @media (min-width: 900px) and (max-width: 1279px) { .cards-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-  @media (min-width: 560px) and (max-width: 899px) { .cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 559px) { .cards-grid { grid-template-columns: 1fr; } }
+  /* Keep empty slots after filtering. Snap cumulative track widths (excluding gutters) to whole
+     pixels, so gaps stay 8px and remainder pixels differ by at most one between tracks. */
+  .cards-grid { display: grid; align-items: stretch; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+  .cards-grid[data-columns="2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: round(nearest, calc((100% - 8px) / 2), 1px) minmax(0, 1fr);
+  }
+  .cards-grid[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cards-grid[data-columns="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @supports (width: round(nearest, 1px, 1px)) {
+    .cards-grid[data-columns="3"] {
+      --usable: calc(100% - 16px);
+      --edge-1: round(nearest, calc(var(--usable) / 3), 1px);
+      --edge-2: round(nearest, calc(var(--usable) * 2 / 3), 1px);
+      grid-template-columns: var(--edge-1) calc(var(--edge-2) - var(--edge-1)) minmax(0, 1fr);
+    }
+    .cards-grid[data-columns="4"] {
+      --usable: calc(100% - 24px);
+      --edge-1: round(nearest, calc(var(--usable) / 4), 1px);
+      --edge-2: round(nearest, calc(var(--usable) / 2), 1px);
+      --edge-3: round(nearest, calc(var(--usable) * 3 / 4), 1px);
+      grid-template-columns: var(--edge-1) calc(var(--edge-2) - var(--edge-1)) calc(var(--edge-3) - var(--edge-2)) minmax(0, 1fr);
+    }
+  }
 
-  /* Three stable regions: identity above, quota centered, optional credits below. */
-  .card-heading { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .card-quota { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: flex-start; min-width: 0; }
+  .card-heading { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .card-quota { display: flex; flex-direction: column; min-width: 0; }
   .quota-groups { display: flex; flex-direction: column; gap: 5px; margin-top: 0; min-width: 0; }
   /* Fill the shared row while allowing it to grow for the largest card's wrapped content. */
-  .account-card { background: var(--bg-group); border: 1px solid var(--group-border); border-radius: 8px; padding: 10px 11px; display: flex; flex-direction: column; gap: 6px; min-width: 0; width: 100%; min-height: 226px; height: 100%; position: relative; overflow-wrap: anywhere; container-type: inline-size; }
+  .account-card { background: var(--bg-group); border: 1px solid var(--group-border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; width: 100%; height: 100%; position: relative; overflow-wrap: anywhere; container-type: inline-size; }
   /* Soft semantic card tints keep available/warning/limited/error scannable without harsh borders. */
   .account-card[data-availability="active"] { background: var(--card-active-bg); }
   .account-card[data-availability="pending"] { background: var(--card-pending-bg); }
@@ -270,11 +290,8 @@
   .account-card[data-provider="antigravity"][data-locked="true"] > .card-heading,
   .account-card[data-provider="antigravity"][data-locked="true"] > .card-quota { filter: none; }
   .account-card[data-provider="antigravity"][data-locked="true"] { --reset-primary: #b45309; --reset-weekly: #4338ca; }
-  /* Because .card-heading carries filter: grayscale(1), it becomes the containing block for absolute children.
-     Offset from heading's origin so the refresh button stays pinned 6px from the card edge. */
-  .account-card[data-locked="true"]:not([data-provider="antigravity"]) > .card-heading .card-refresh { top: -4px; right: -5px; }
   /* Current account: unmistakable 2px brand-blue border; adjust padding by 1px so total inset matches 1px hairline cards without shifting layout. */
-  .account-card[data-current="true"] { border: 2px solid var(--current-border); padding: 9px 10px; }
+  .account-card[data-current="true"] { border: 2px solid var(--current-border); padding: 11px; } /* 2px border + 11px padding matches the regular 13px inset. */
 
   /* Numeric quota rows integrated into the card: no meter/bar and no nested card. */
   .quota-group { min-width: 0; margin-top: 0; padding: 6px 0 0; border: 0; border-top: 1px solid var(--divider); border-radius: 0; background: transparent; }
@@ -304,7 +321,7 @@
   .ag-family-section:first-child { padding-top: 0; border-top: 0; }
   /* family heading: inline icon only, title tooltip and section aria-label provide names */
   .ag-family-head { margin: 0 0 1px 0; display: inline-flex; align-items: center; width: fit-content; line-height: 1; color: var(--text); }
-  .ag-family-name { margin-left: 5px; font-size: 12px; font-weight: 700; }
+  .ag-family-name { margin-left: 4px; font-size: 12px; font-weight: 700; }
   .ag-family-icon { width: 14px; height: 14px; flex-shrink: 0; display: inline-block; vertical-align: middle; }
   .ag-family-limits { display: grid; grid-template-columns: 4.6em 54px minmax(max-content, 1fr); row-gap: 3px; column-gap: 6px; width: 100%; min-width: 0; }
   .ag-limit-item { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: baseline; column-gap: 6px; min-width: 0; width: 100%; }
@@ -333,18 +350,18 @@
   .credit-reset-expiry-tree { flex: 0 0 auto; white-space: pre; }
   .credit-reset-expiry-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
   /* Observation time is secondary metadata, not a status badge. */
-  .card-freshness { display: flex; align-items: center; gap: 4px; min-width: 0; margin-top: -2px; color: var(--muted); font-size: 12px; font-weight: 500; line-height: 16px; }
+  .card-freshness { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--muted); font-size: 12px; font-weight: 500; line-height: 16px; }
   .card-freshness.is-aging { color: #b45309; }
   .card-freshness.is-old { color: #b45309; font-weight: 600; }
   .card-freshness.is-failed { color: #b91c1c; font-weight: 600; }
   .card-freshness.is-unknown { color: var(--dis-fg); }
 
-  .card-header { display: block; min-width: 0; min-height: 38px; }
-  .card-identity { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: start; gap: 3px 8px; min-width: 0; }
+  .card-header { display: block; min-width: 0; min-height: 44px; }
+  .card-identity { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: start; gap: 4px 8px; min-width: 0; }
 
   /* Provider is the primary top-left identity; account alias is secondary. */
-  .card-meta-left { grid-column: 1 / -1; grid-row: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; min-width: 0; }
-  .badge-provider { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; font-size: 14px; font-weight: 700; line-height: 20px; background: transparent; width: fit-content; min-width: 0; }
+  .card-meta-left { grid-column: 1 / -1; grid-row: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+  .badge-provider { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; font-size: 14px; font-weight: 700; line-height: 20px; background: transparent; width: fit-content; min-width: 0; }
   .badge-provider-antigravity { color: var(--prov-ag-text); }
   .badge-provider-antigravity-38 { color: var(--prov-ag38-text); }
   .badge-provider-codex       { color: var(--prov-codex-text); }
@@ -357,9 +374,7 @@
   .prov-plan { font-size: 12px; font-weight: 600; opacity: 0.88; }
   .account-alias { grid-column: 1; grid-row: 2; line-height: 16px; font-size: 12px; font-weight: 500; color: var(--muted); min-width: 0; white-space: normal; overflow-wrap: anywhere; }
   /* Endpoint is plain metadata; reserve pills for exceptional states/actions. */
-  .badge-endpoint { grid-column: 2; grid-row: 2; justify-self: end; align-self: start; display: inline-flex; align-items: center; min-height: 1.2em; color: var(--muted); font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; }
-  .badge-endpoint { color: var(--muted); }
-  .badge-endpoint-unknown { color: var(--muted); }
+  .badge-endpoint { grid-column: 2; grid-row: 2; width: 72px; text-align: right; align-self: start; color: var(--muted); font-size: 12px; font-weight: 600; line-height: 16px; overflow-wrap: anywhere; }
 
   .skeleton-card { background: var(--bg-group); border: 1px solid var(--group-border); border-radius: 8px; padding: 10px 11px; min-height: 226px; height: 100%; display: flex; flex-direction: column; gap: 6px; }
   .skeleton-meta { display: flex; justify-content: space-between; align-items: center; }
@@ -403,52 +418,18 @@
     .value-flash { animation: none; }
     .account-card.card-pulse::after { animation: none; }
   }
-  /* Labels and controls remain left aligned; quota numerals remain right aligned. */
-  /* Responsive */
   @media (max-width: 767px) {
-    body { padding: 0 10px 12px; }
-    .container { width: 100%; }
-    .dashboard-control-panel { padding: 12px; border-radius: 8px; }
-    .toolbar { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: start; gap: 12px 10px; }
-    .dashboard-control-panel { --filter-control-height: 40px; }
-    .filter-field { width: 100%; max-width: 100%; justify-self: stretch; }
-    .filter-endpoint-field { width: 100%; }
-    .lang-toggle, .theme-toggle { width: 36px; height: 36px; }
-    .auth-gate-form .input { font-size: 16px; line-height: 24px; height: 40px; }
-    .auth-gate-form .btn { height: 40px; }
-    .account-card > .card-heading .card-refresh { top: 0; right: 0; width: 40px; height: 40px; min-height: 40px; }
-    .account-card[data-locked="true"]:not([data-provider="antigravity"]) > .card-heading .card-refresh { top: -10px; right: -10px; }
-    .account-card .card-meta-left { padding-right: 40px; }
-    .card-refresh::after { inset: 0; }
-    .filter-reset-button { min-height: 40px; }
-    .compact-select-wrap, .compact-select { width: 100%; min-width: 0; }
-    .filter-status-field { width: 100%; }
-    .filter-actions { flex-wrap: nowrap; }
-    .filter-actions .filter-reset-button { flex: 1 1 0; width: auto; min-width: 0; justify-content: center; }
-    .cards-grid { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; gap: 8px; }
-    .account-card { min-height: 226px; height: 100%; padding: 9px 10px; }
-    .account-card[data-current="true"] { padding: 8px 9px; }
-    .card-meta-left { flex-wrap: wrap; gap: 5px; }
-    .quota-values { column-gap: 8px; }
-    .quota-value-row { grid-template-columns: minmax(0,1fr) 62px; column-gap: 4px; }
-    .quota-value-number { width: 62px; font-size: 16px; }
-    .ag-family-stack { gap: 4px; }
-    .ag-family-section { padding-top: 4px; }
-    .ag-family-limits { gap: 2px; }
-    .ag-limit-item { column-gap: 5px; }
-    .ag-limit-label { font-size: 12px; }
-    .ag-limit-value { font-size: 13px; }
-    .ag-family-lock-context { font-size: 12px; }
-    .quota-lock-state { min-height: 62px; }
+    .container { padding-inline: 12px; }
+    .toolbar { grid-template-columns: minmax(0, 1fr); gap: 12px var(--filter-gap); }
+  }
+  @media (max-width: 640px), (pointer: coarse) {
+    :root { --filter-control-height: 40px; --header-control-size: 36px; --card-control-size: 36px; }
+    .auth-gate-form .input { font-size: 16px; line-height: 24px; }
   }
   @media (min-width: 360px) and (max-width: 767px) {
-    .toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .filter-endpoint-field:not([hidden]) + .filter-status-field { grid-column: 1 / -1; }
-    .filter-actions { grid-column: 1 / -1; justify-content: flex-start; }
-    .filter-actions .filter-reset-button { flex: 1 1 0; }
-  }
-  @media (min-width: 560px) and (max-width: 767px) {
-    .cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-columns: round(down, calc((100% - var(--filter-gap)) / 2), 1px) minmax(0, 1fr); }
+    .filter-endpoint-field:not([hidden]) + .filter-status-field,
+    .filter-actions { grid-column: 1 / -1; }
   }
   @media (max-width: 429px) {
     .page-heading, .page-heading-brand { gap: 8px; }
@@ -471,12 +452,6 @@
   .ag-family-section { padding-top: 0; }
   .quota-value-row:nth-child(odd) { border-right-color: var(--divider); }
 
-  /* ---- Single-window cards (GPT / Claude): values centred below the one divider; equal footer zone ---- */
-  .account-card:not([data-provider="antigravity"]) .card-quota { justify-content: center; padding-top: 0; border-top: 1px solid var(--divider); margin-top: 2px; }
-  .account-card:not([data-provider="antigravity"]) .quota-group { padding-top: 0; border-top: 0; }
-  .account-card:not([data-provider="antigravity"]) .quota-groups { gap: 0; }
-  .account-card:not([data-provider="antigravity"]):not(:has(.credit-summary))::after { content: ''; flex: 0 0 62px; }
-
   /* ---- Locked state: antigravity section + GPT/Claude card share one 3-step reading order ---- */
   .ag-family-section.is-locked { padding: 10px 0 8px; }
   .ag-family-lock { min-height: 0; align-items: center; gap: 2px; padding: 0; }
@@ -498,21 +473,16 @@
 
   /* ---- Empty states (pending / error / disabled): icon + one clear line + a hint, centred in the whole body ---- */
   .quota-pending { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; margin-top: 0; margin-bottom: 0; padding: 0 8px; border-top: 0; text-align: center; }
-  .quota-pending-icon { display: inline-flex; width: 30px; height: 30px; align-items: center; justify-content: center; color: var(--dis-fg); }
-  .quota-pending-icon svg { width: 28px; height: 28px; }
-  .quota-pending-title { font-size: 14px; font-weight: 700; color: var(--muted); }
-  .quota-pending-hint { font-size: 12px; color: var(--muted); line-height: 16px; }
+  .quota-pending-icon { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; color: var(--dis-fg); }
+  .quota-pending-icon svg { display: block; width: 18px; height: 18px; }
+  .quota-pending-title { width: 100%; font-size: 14px; font-weight: 700; color: var(--muted); }
+  .quota-pending-hint { width: 100%; font-size: 12px; color: var(--muted); line-height: 16px; }
   .quota-pending.is-error, .quota-pending.is-error .quota-pending-icon, .quota-pending.is-error .quota-pending-title { color: #b91c1c; font-weight: 600; }
   .quota-pending.is-error .quota-pending-title { font-weight: 700; }
-  .account-card:has(.quota-pending) { padding-bottom: 10px; }
-  .account-card:has(.quota-pending) .card-quota { justify-content: center; margin-bottom: 0; }
-  .account-card:has(.quota-pending) .quota-pending { padding-bottom: 0; transform: translateY(1px); }
-  .account-card:has(.quota-pending)::after { display: none; }
 
   /* ---- Credits footer: key-value rows aligned with the card's quota rows above ---- */
   .credit-summary { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 6px;
     margin: 0; padding: 0; min-height: 0; border-top: 1px solid var(--divider); font-size: 12px; line-height: 16px; color: var(--muted); text-align: left; width: 100%; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
-  .account-card:not([data-provider="antigravity"]) .credit-summary { min-height: 62px; box-sizing: border-box; justify-content: flex-start; padding: 10px 0 0; }
   .credit-reset-summary { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; flex-wrap: nowrap;
     gap: 2px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted); line-height: 16px; width: 100%; max-width: 100%; text-align: left; }
   .credit-reset-primary, .credit-api-summary { display: flex; flex-direction: row; align-items: baseline; justify-content: space-between; flex-wrap: wrap;
@@ -520,7 +490,7 @@
   .credit-row-label, .credit-reset-primary strong, .credit-api-summary strong { font-size: 12px; font-weight: 600; color: var(--text); }
   .credit-row-value { flex: 0 0 auto; font-size: 13px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; line-height: 16px; text-align: right; margin-left: auto; }
   .credit-row-value.is-muted { font-size: 12px; font-weight: 500; color: var(--muted); }
-  .credit-reset-expiry { display: block; width: 100%; padding: 0; color: var(--muted); font-size: 11px; line-height: 15px; }
+  .credit-reset-expiry { display: block; width: 100%; padding: 0; color: var(--muted); font-size: 11px; line-height: 16px; }
   .credit-reset-expiry-tree { display: none; }
   .credit-reset-expiry-text::before { content: ''; }
 
@@ -532,16 +502,6 @@
   .badge-provider-claude, .badge-provider-antigravity { filter: brightness(0.9); }
   .prov-sep, .prov-plan { color: var(--muted); }
   .badge-provider-codex .prov-plan, .badge-provider-codex .prov-sep { filter: brightness(0.78); }
-
-  /* ---- One-column (phone) layout: no neighbour to match, so cards hug their content ---- */
-  @media (max-width: 559px) {
-    .cards-grid { grid-auto-rows: auto; }
-    .account-card, .account-card:not([data-provider="antigravity"]) { min-height: 0; }
-    .account-card:not([data-provider="antigravity"]) .card-quota { padding: 8px 0 4px; }
-    .account-card:not([data-provider="antigravity"]) .credit-summary { min-height: 0; padding: 8px 0 0; }
-    .account-card:not([data-provider="antigravity"]):not(:has(.credit-summary))::after { display: none; }
-    .quota-pending { padding: 18px 8px 22px; }
-  }
 
   /* ===================== Unified geometry (all providers) ===================== */
   /* Every quota row on every card has the same three tracks: label | percent | reset.
@@ -562,43 +522,15 @@
 
   /* Locked heading: same distance below the header divider for antigravity, GPT and Claude. */
   .ag-family-section.is-locked, .ag-family-section.is-locked:first-child, .ag-family-section.is-locked + .ag-family-section.is-locked { padding-top: 14px; }
-  .quota-lock-state { padding-top: 4px; justify-content: center; }
+  .quota-lock-state { padding: 0; }
   .ag-family-section.is-locked:first-child { padding-top: 4px; }
 
-  /* Locked GPT/Claude cards: heading sits at a fixed distance under the divider (same as antigravity),
-     not centred in the spare height, so the 'weekly limit' line never floats away from or hugs the divider. */
-  .account-card:not([data-provider="antigravity"]):has(.quota-lock-state) .card-quota { justify-content: flex-start; padding-top: 8px; }
-  .account-card:not([data-provider="antigravity"]) .quota-lock-state { padding-top: 0; }
-
-  /* ---- Height diet: the tallest possible card is two locked antigravity sections (270px). Tighten the
-     locked blocks and the footer zone so the shared row height drops without moving any value between cards. ---- */
-  .ag-family-stack:has(.is-locked) { gap: 4px; }
-  .ag-family-section.is-locked { padding-top: 6px; padding-bottom: 4px; }
-  .ag-family-section.is-locked:first-child { padding-top: 4px; }
-  .ag-family-lock-time { font-size: 14px; }
-  .ag-family-lock { gap: 1px; }
-  .account-card:not([data-provider="antigravity"]):not(:has(.credit-summary))::after { flex-basis: 44px; }
-  .account-card:not([data-provider="antigravity"]) .credit-summary { min-height: 44px; }
-
-  /* ===================== Card body: one rule for every provider and state =====================
-     Cards keep one shared height per row (tallest card wins). Inside every card the body under the
-     header divider is ONE block (values / lock / empty state, plus the credits caption if any) centred
-     vertically, so the free space is split evenly above and below instead of piling up at the bottom. */
-  .account-card::after, .account-card:not([data-provider="antigravity"])::after,
-  .account-card:not([data-provider="antigravity"]):not(:has(.credit-summary))::after { content: none; display: none; }
-  .account-card:not([data-provider="antigravity"]) .card-quota,
-  .account-card:not([data-provider="antigravity"]):has(.quota-lock-state) .card-quota,
-  .account-card:has(.quota-pending) .card-quota { flex: 1 1 auto; justify-content: center; padding: 8px 0 0; margin: 0; }
-  .account-card:not([data-provider="antigravity"]) .quota-lock-state { padding: 0; }
-  .account-card:has(.quota-pending) .quota-pending { transform: none; padding: 0 8px; }
-  .account-card:has(.quota-pending) { padding-bottom: 10px; }
-  /* credits sit cleanly under a 1px divider on the same left rail as the quota rows */
-  .account-card:not([data-provider="antigravity"]):has(.credit-summary) .card-quota { flex: 0 0 auto; margin-top: auto; padding-bottom: 10px; }
-  .account-card:not([data-provider="antigravity"]) .credit-summary { min-height: 0; margin: 0 0 auto; padding: 10px 0 0; justify-content: flex-start; }
-
-  /* Antigravity: same rule as GPT/Claude. The body (Gemini + Claude/GPT sections) is one block centred in
-     the free space under the divider; the tallest antigravity card defines the row height. */
-  .account-card[data-provider="antigravity"] .card-quota { flex: 1 1 auto; justify-content: flex-start; padding: 8px 0 0; margin: 0; }
+  /* Keep quota and credits together at the top of the shared row, regardless of provider. */
+  .account-card .quota-group { padding-top: 0; }
+  .account-card .credit-summary { padding-top: 8px; }
+  /* Empty/error bodies center in an even-height copy of the available space. */
+  .account-card:has(.quota-pending) .card-quota { flex: 1; display: grid; }
+  .quota-pending { width: round(down, 100%, 2px); height: round(down, 100%, 2px); }
 
   /* ===================== Remaining quota is the hero =====================
      Each limit row reads: small label (left) | BIG remaining % | small, muted reset time (right, secondary).
@@ -621,11 +553,11 @@
      Left column: limit label (top) with the reset time underneath as secondary info.
      Right column: the remaining %, right-aligned so every card's numbers share one right edge. */
   :root { --pct-col-w: 64px; }
-  .ag-family-limits { display: flex; flex-direction: column; row-gap: 6px; }
-  .quota-values { row-gap: 10px; }
+  .ag-family-limits { display: flex; flex-direction: column; row-gap: 4px; }
+  .quota-values { row-gap: 8px; }
   .ag-family-stack { gap: 10px; }
-  .ag-family-head { margin-bottom: 4px; }
-  .ag-limit-item, .quota-value-row { display: grid; grid-template-columns: minmax(0, 1fr) var(--pct-col-w); grid-template-rows: auto auto; column-gap: 8px; row-gap: 1px; align-items: center; padding: 0; }
+  .ag-family-head { margin: 0; line-height: 16px; }
+  .ag-limit-item, .quota-value-row { display: grid; grid-template-columns: minmax(0, 1fr) var(--pct-col-w); grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 0; }
   .ag-limit-label, .quota-value-label { grid-column: 1; grid-row: 1; align-self: end; font-size: 12px; font-weight: 600; color: var(--text); line-height: 16px; }
   .ag-limit-reset, .quota-value-reset { grid-column: 1; grid-row: 2; align-self: start; text-align: left; white-space: nowrap; font-size: 12px; line-height: 16px; }
   .ag-limit-value, .quota-value-number { grid-column: 2; grid-row: 1 / span 2; width: var(--pct-col-w); min-width: 0; font-size: 20px; line-height: 24px; text-align: right; align-self: center; justify-self: end; }
@@ -650,21 +582,24 @@
   /* ===================== Toned-down lock marker + section divider =====================
      The lock is a small padlock glyph next to the limit name (no filled circle, no red pill): enough to say
      "this limit is used up" without shouting. Antigravity's two sections get one hairline between them. */
-  .ag-family-lock-title, .quota-lock-title { gap: 5px; flex-wrap: nowrap; }
+  .ag-family-lock-title, .quota-lock-title { gap: 4px; flex-wrap: nowrap; line-height: 16px; }
+  /* Round the free inline space to an even number so intrinsic lock titles start on a whole pixel. */
+  @supports (width: calc-size(max-content, size)) {
+    .ag-family-lock-title, .quota-lock-title {
+      width: calc-size(max-content, 100% - max(0px, round(down, 100% - size, 2px)));
+      justify-content: flex-start;
+    }
+  }
+  .quota-lock-time, .quota-lock-note, .quota-lock-weekly, .ag-family-lock-time, .ag-family-lock-context { width: 100%; }
+  .quota-lock-weekly { line-height: 16px; }
   .ag-family-lock-title .ag-lock-limit, .quota-lock-title > span { padding: 0; border-radius: 0; background: none; color: var(--text); font-size: 12px; font-weight: 700; gap: 0; }
   .ag-family-lock-title .ag-lock-padlock, .quota-lock-title .quota-lock-icon { width: 14px; height: 14px; padding: 0; border-radius: 0; background: none; color: #b91c1c; stroke-width: 2; margin: 0; order: 0; }
-  .ag-family-lock-title .ag-lock-family { margin-left: 6px; padding-left: 8px; border-left: 1px solid var(--border); }
+  .ag-family-lock-title .ag-lock-family { margin-left: 4px; padding-left: 8px; border-left: 1px solid var(--border); }
   .account-card[data-locked="true"]:not([data-provider="antigravity"]) .quota-lock-title > span { background: none; color: var(--text); }
 
   .account-card .ag-family-stack { gap: 0; }
-  .account-card .ag-family-stack > .ag-family-section + .ag-family-section { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--divider); }
-
-  /* spacing pass: the divider between the two antigravity sections replaces the old gap, so cards stay compact */
-  .account-card .ag-family-stack > .ag-family-section + .ag-family-section { margin-top: 6px; padding-top: 8px; }
-  .account-card .ag-family-stack:has(.is-locked) > .ag-family-section.is-locked + .ag-family-section.is-locked { padding-top: 8px; }
-  .account-card[data-provider="antigravity"] .card-quota { padding: 8px 0 0; }
+  .account-card .ag-family-stack > .ag-family-section + .ag-family-section { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--divider); }
   .ag-family-section.is-locked, .ag-family-section.is-locked:first-child { padding-bottom: 2px; }
-  .account-card:not([data-provider="antigravity"]) .quota-lock-state { padding: 0; }
 
   /* ===================== Locked = grey ===================== 
      Everything that belongs to an exhausted limit (padlock, limit name, reset time, hint) is one neutral grey,
@@ -700,15 +635,6 @@
   .card-quota:has(> .quota-scoped) .quota-lock-time { font-size: 16px; line-height: 20px; }
   .card-quota:has(> .quota-scoped) .quota-lock-weekly { text-align: left; }
   .quota-scoped { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--divider); }
-
-  /* Gemini-only Antigravity cards (claude_supported=false): centre the single section evenly
-     between the header divider and card bottom, matching GPT/Claude single-body cards. */
-  .account-card[data-provider="antigravity"]:has(.ag-family-stack.is-single) .card-quota { justify-content: center; padding: 4px 0 0; }
-  .account-card[data-provider="antigravity"]:has(.ag-family-stack.is-single) .quota-group { padding-top: 0; }
-  .account-card[data-provider="antigravity"]:has(.ag-family-stack.is-single) .ag-family-section.is-locked { padding-bottom: 0; }
-  @media (max-width: 559px) {
-    .account-card[data-provider="antigravity"]:has(.ag-family-stack.is-single) .card-quota { padding: 8px 0 4px; }
-  }
 
   /* ---- Dark theme (Mid-Deep Zinc): layers separate by luminance steps and 1px borders, never shadows ---- */
   :root[data-theme='dark'] {

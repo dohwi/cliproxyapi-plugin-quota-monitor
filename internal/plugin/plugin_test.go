@@ -350,15 +350,15 @@ func TestDashboardHTMLFeatures(t *testing.T) {
 		"b.ai",
 		"esc(str)",
 		"getCanonicalStatus(acc)",
-		"repeat(auto-fill, minmax(min(100%, 245px), 1fr))",
+		`data-columns="3"`,
 		"percentageState",
 		"남은",
 		// Official UI refinements (remaining-centric cards).
-		"padding: 0 14px 16px;", // desktop top/body spacing
-		"padding: 0 10px 12px;", // mobile top/body spacing
-		"남은 쿼터",                 // remaining is the hero focus
-		"effectiveUsed",         // limit_reached/allowed force remaining=0
-		"fmtPct",                // percentages max 1 decimal
+		"padding: var(--dashboard-top-offset) 16px 16px;", // desktop top/body spacing
+		"padding-inline: 12px;",                           // mobile top/body spacing
+		"남은 쿼터",                                           // remaining is the hero focus
+		"effectiveUsed",                                   // limit_reached/allowed force remaining=0
+		"fmtPct",                                          // percentages max 1 decimal
 		// Adaptive polling elements (req 3)
 		"scheduleNextPoll",
 		"computeAdaptivePollMs",
@@ -1524,7 +1524,7 @@ console.log('OK_CUSTOM_ENDPOINTS');
 }
 
 func TestDashboardCardHeaderHasEndpointButNoTopStatusChip(t *testing.T) {
-	for _, want := range []string{"badge-endpoint", "badge-endpoint-unknown", "endpointLabel(endpointKey)", "data-endpoint", ".quota-group:first-child", "getAvailabilityState", "data-availability", "availability.label", "grid-auto-rows: 1fr;", "data-provider", "height: 100%", "min-height: 226px", "grid-template-columns: minmax(0, 1fr) 64px"} {
+	for _, want := range []string{"badge-endpoint", "badge-endpoint-unknown", "endpointLabel(endpointKey)", "data-endpoint", ".quota-group:first-child", "getAvailabilityState", "data-availability", "availability.label", ".cards-grid { display: grid; align-items: stretch; gap: 8px;", "data-provider", "height: 100%", "grid-template-columns: minmax(0, 1fr) 64px"} {
 		if !strings.Contains(dashboard.HTML, want) {
 			t.Errorf("dashboard.HTML missing endpoint or availability marker %q", want)
 		}
@@ -2075,9 +2075,9 @@ func TestDashboardSUITFontAndBodyFamily(t *testing.T) {
 // 2px brand-blue border while adjusting padding by 1px to match 1px hairline cards without shifting layout.
 func TestCurrentAccountCardBorderCSS(t *testing.T) {
 	required := []string{
-		`.account-card[data-current="true"] { border: 2px solid var(--current-border); padding: 9px 10px; }`,
+		`.account-card[data-current="true"] { border: 2px solid var(--current-border); padding: 11px; }`,
 		"border: 1px solid var(--group-border);",
-		` .account-card { min-height: 226px; height: 100%; padding: 9px 10px; }`,
+		`padding: 12px; display: flex; flex-direction: column; gap: 8px;`,
 		`data-current="true"`,
 	}
 	for _, r := range required {
@@ -2099,7 +2099,7 @@ func TestMergedAntigravityCard(t *testing.T) {
 			t.Errorf("dashboard.HTML retains removed Antigravity toggle %q", forbidden)
 		}
 	}
-	for _, required := range []string{"t('ag.name')+' · '", "Claude · ", "grid-auto-rows: 1fr;", "height: 100%", "credit-summary"} {
+	for _, required := range []string{"t('ag.name')+' · '", "Claude · ", ".cards-grid { display: grid; align-items: stretch; gap: 8px;", "height: 100%", "credit-summary"} {
 		if !strings.Contains(dashboard.HTML, required) {
 			t.Errorf("dashboard.HTML missing merged-card marker %q", required)
 		}
