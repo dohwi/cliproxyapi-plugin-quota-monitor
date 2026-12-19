@@ -766,8 +766,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 .brand-mark {
-  display: inline-block; vertical-align: middle; flex: none; pointer-events: none;
-  width: 16px; height: 16px; margin-inline-end: 8px;
+  --mark-size: 16px;
+  display: inline-block; flex: none; pointer-events: none;
+  width: var(--mark-size); height: var(--mark-size); margin-inline-end: 8px;
+  /* Align inline marks to the label’s capital letters, not the x-height. */
+  vertical-align: middle;
+  vertical-align: calc((1cap - var(--mark-size)) / 2);
   background: center / contain no-repeat;
 }
 :root[data-theme='dark'] .brand-mark:is([data-brand='openai'], [data-brand='zai']) { filter: invert(1); }
