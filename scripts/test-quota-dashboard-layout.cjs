@@ -207,7 +207,7 @@ accounts.forEach((account, i) => {
       assert.equal(surface.actualBorder, 'rgb(228, 228, 231)', `${surface.state}: inactive card keeps the 1px --group-border hairline`);
       assert(surface.contrast >= 4.5, `${surface.state}: body text contrast must meet WCAG AA`);
     }
-    for (const width of [1440, 1280, 1024, 900, 820, 768, 600, 560, 412, 390, 360, 320]) {
+    for (const width of [1920, 1440, 1280, 1024, 900, 820, 768, 600, 560, 412, 390, 360, 320]) {
       await page.setViewportSize({width, height: 1000});
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const result = await page.evaluate(() => {
@@ -368,7 +368,7 @@ accounts.forEach((account, i) => {
         assert.equal(cs.gap, 8, `${width}px: credits must sit directly below the quota body`);
       }
       const gutter = width < 768 ? 12 : 16;
-      const left = Math.floor(Math.max(0, width - 1080) / 2) + gutter;
+      const left = Math.floor(Math.max(0, width - 1440) / 2) + gutter;
       assert.deepEqual(result.edges, [left, width - left], `${width}px: use the shared content column`);
       assert(result.wholeCards && result.filled && result.gaps.every(gap => gap === 8) && result.columnWidthSpread <= 1,
         `${width}px: fill the row with whole-pixel tracks and equal 8px gutters (${result.wholeCards}, ${result.filled}, ${result.gaps}, ${result.columnWidthSpread}, ${result.edges}, ${result.trackDetails})`);

@@ -93,7 +93,7 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .container { max-width: 1080px; margin: 0 auto; padding: var(--dashboard-top-offset) 16px 16px; min-width: 0; }
+  .container { max-width: 1440px; margin: 0 auto; padding: var(--dashboard-top-offset) 16px 16px; min-width: 0; }
   .page-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; margin-bottom: 16px; min-width: 0; }
   /* Header: one row, logo + title on the left and language/theme on the right. */
   .page-heading { grid-template-areas: "brand actions"; }

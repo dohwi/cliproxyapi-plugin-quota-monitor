@@ -4,7 +4,8 @@
 // owns <html lang> and cli-proxy-language. Spec L scenarios: console zh-CN on load, live
 // change to ko, a pinned menu choice surviving console changes and reload, "Follow
 // CLIProxyAPI", keyboard use, the menu inside the viewport at 412px, the 88px top clearance
-// at 412/820/1280 (auth gate and signed-in) and no clipped Chinese text. PLAYWRIGHT_MODULE / BROWSER_EXECUTABLE override defaults; SCREENSHOT_DIR saves PNGs.
+// at 412/820/1280/1920 (auth gate and signed-in), centered width, and no clipped Chinese text.
+// PLAYWRIGHT_MODULE / BROWSER_EXECUTABLE override defaults; SCREENSHOT_DIR saves PNGs.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -164,11 +165,18 @@ const clipped = f => f.evaluate(() => {
       for (const lang of ['zh-CN', 'en', 'ko']) {
         await setConsoleLang(tab, lang);
         await waitLang(frame, lang);
-        for (const width of [412, 820, 1280]) {
+        for (const width of [412, 820, 1280, 1920]) {
           await tab.setViewportSize({ width, height: 900 });
           await settle(frame);
           const top = await topOf(frame);
           assert(top.min >= 88 - 0.5, `${which} ${lang} @${width}: element above 88px: ${JSON.stringify(top)}`);
+          const geometry = await frame.locator('.container').evaluate(el => {
+            const box = el.getBoundingClientRect(), style = getComputedStyle(el);
+            return [box.width, box.left, style.paddingTop, style.paddingLeft, style.paddingRight];
+          });
+          const capped = Math.min(width, 1440);
+          const gutter = width < 768 ? '12px' : '16px';
+          assert.deepEqual(geometry, [capped, (width - capped) / 2, '88px', gutter, gutter], `${which} ${lang} @${width}: centered container and clearance`);
           if (signedIn) {
             const weekly = frame.locator('.account-card').filter({ hasText: 'weekly-only@example.invalid' });
             const dual = frame.locator('.account-card').filter({ hasText: 'recent@example.invalid' });
@@ -184,7 +192,7 @@ const clipped = f => f.evaluate(() => {
             const claude = frame.locator('[data-account-key="claude-weekly"]');
             assert.deepEqual(await claude.locator('.quota-value-row').evaluateAll(rows => rows.map(row => row.dataset.kind)), ['weekly'], `official Claude weekly only @${width}`);
             const ag = frame.locator('[data-account-key="ag-weekly"]');
-            assert.deepEqual(await ag.locator('.ag-limit-value').allTextContents(), ['—', '80%', '60%', '—'], `Antigravity periods and unreported windows @${width}`);
+            assert.deepEqual(await ag.locator('.ag-limit-value').allTextContents(), ['80%', '60%', '—'], `Antigravity hides an unreported short window but shows an unreported weekly window @${width}`);
           }
           // 8) No clipped text in Chinese.
           if (lang === 'zh-CN') { const c = await clipped(frame); assert.deepEqual(c, [], `${which} zh-CN @${width}: clipped text`); }
@@ -219,7 +227,7 @@ const clipped = f => f.evaluate(() => {
       assert.deepEqual(errors, [], 'page errors');
       await ctx.close();
     }
-    console.log('PASS host: language sync and menu, provider quota periods and weekly locks, no clipped Chinese, 0 CSP violations, top >= 88px @412/820/1280');
+    console.log('PASS host: language sync and menu, provider quota periods and weekly locks, no clipped Chinese, 0 CSP violations, centered container and top >= 88px @412/820/1280/1920');
   } finally {
     await browser.close();
   }

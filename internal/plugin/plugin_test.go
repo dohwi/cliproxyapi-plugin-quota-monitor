@@ -1399,6 +1399,20 @@ assert(ctx.filterAccountsByEndpoint(accounts, 'warp2').every(a => a.endpoint ===
 const sorted2 = ctx.sortAccountsByEndpoint(ctx.filterAccountsByEndpoint(accounts, 'warp1'));
 assert(sorted.map(a=>a.account_key).join(',') === sorted2.map(a=>a.account_key).join(','), 'sort must be stable/deterministic');
 
+const tied = [
+  {...accounts[0], account_key: 'b', status: 'unknown', operational: {}},
+  {...accounts[0], account_key: 'c', status: 'unknown', operational: {next_retry_after: '2026-05-01T00:00:00Z'}},
+  {...accounts[0], account_key: 'b', status: 'unknown', operational: {}},
+];
+ctx.Date = class extends Date { static now() { return Date.parse('2026-04-30T00:00:00Z'); } };
+const beforeRetry = ctx.sortAccountsByEndpoint(tied);
+assert(beforeRetry[0] === tied[1], 'limited sorts before unknown despite its later key');
+assert(beforeRetry[1] === tied[0] && beforeRetry[2] === tied[2], 'equal keys retain input order');
+ctx.Date = class extends Date { static now() { return Date.parse('2026-05-02T00:00:00Z'); } };
+const afterRetry = ctx.sortAccountsByEndpoint(tied);
+assert(afterRetry[0] === tied[0] && afterRetry[1] === tied[2] && afterRetry[2] === tied[1], 'expired retry is ranked again on the next sort');
+assert(tied[0] === beforeRetry[1], 'sorting does not mutate the input');
+
 console.log('OK_ENDPOINT_SORT_TESTS');
 `
 	cmd := nodeDashboardCmd(t, "node", nodeScript)

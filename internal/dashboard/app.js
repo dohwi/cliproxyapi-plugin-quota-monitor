@@ -1487,21 +1487,22 @@ function providerRank(provider) {
   return key === 'antigravity' ? 0 : key === 'codex' ? 1 : key === 'claude' ? 2 : key === 'mistral' ? 3 : 4;
 }
 function sortAccountsByEndpoint(accounts) {
-  var arr = accounts.slice();
-  arr.sort(function(a, b) {
-    var pr = providerRank(a.provider) - providerRank(b.provider);
-    if (pr !== 0) return pr;
-    var tr = accountTierRank(a) - accountTierRank(b);
-    if (tr !== 0) return tr;
-    var er = endpointCompare(normalizeEndpoint(a.endpoint), normalizeEndpoint(b.endpoint));
-    if (er !== 0) return er;
-    var sr = statusRank(a) - statusRank(b);
-    if (sr !== 0) return sr;
-    var ak = String(a.account_key || '');
-    var bk = String(b.account_key || '');
-    return ak < bk ? -1 : ak > bk ? 1 : 0;
+  if (accounts.length < 2) return accounts.slice();
+  // Compute keys at most once per sort. Only resolve status when earlier keys tie.
+  var ranked = accounts.map(function(acc) {
+    return { account: acc, provider: providerRank(acc.provider), tier: accountTierRank(acc),
+      endpoint: normalizeEndpoint(acc.endpoint), status: undefined, key: String(acc.account_key || '') };
   });
-  return arr;
+  ranked.sort(function(a, b) {
+    var group = a.provider - b.provider || a.tier - b.tier;
+    if (group !== 0) return group;
+    var endpoint = endpointCompare(a.endpoint, b.endpoint);
+    if (endpoint !== 0) return endpoint;
+    if (a.status === undefined) a.status = statusRank(a.account);
+    if (b.status === undefined) b.status = statusRank(b.account);
+    return a.status - b.status || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  });
+  return ranked.map(function(item) { return item.account; });
 }
 
 // key/params are kept on the text node so a later language switch re-translates it.
